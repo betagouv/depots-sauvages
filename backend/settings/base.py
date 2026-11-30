@@ -266,6 +266,8 @@ BYPASS_AUTH_ENABLED = False
 ENV_NAME = "development"
 
 # Chatbot AI Configuration (defaults)
+CHATBOT_ENABLED = False
+CHATBOT_STAFF_ONLY = False
 AI_DEBUG = False
 
 # Permissions Policy

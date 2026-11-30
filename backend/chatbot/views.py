@@ -4,12 +4,13 @@ import logging
 import socket
 import uuid
 from urllib.parse import urlparse
+from django.conf import settings
 from django.db.models import Q
 from django.http import StreamingHttpResponse
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.authentication import SessionAuthentication
-from rest_framework.permissions import IsAdminUser, IsAuthenticated
+from rest_framework.permissions import AllowAny, BasePermission, IsAdminUser, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from backend.chatbot.adapters import get_ai_adapter
@@ -148,6 +149,46 @@ def _sanitize_client_messages_for_storage(raw_messages, existing_messages):
     return sanitized
 
 
+def is_chatbot_available_for_user(user) -> bool:
+    """
+    Vérifie si le chatbot est accessible pour l'utilisateur donné selon les settings
+    CHATBOT_ENABLED et CHATBOT_STAFF_ONLY.
+    """
+    if not getattr(settings, "CHATBOT_ENABLED", False):
+        return False
+    if getattr(settings, "CHATBOT_STAFF_ONLY", False):
+        return bool(user and user.is_authenticated and user.is_staff)
+    return True
+
+
+class CanAccessChatbot(BasePermission):
+    """
+    Permission DRF vérifiant que le chatbot est activé (CHATBOT_ENABLED) et,
+    si CHATBOT_STAFF_ONLY est actif, réservé aux utilisateurs staff.
+    """
+
+    message = "Le chatbot n'est pas disponible."
+
+    def has_permission(self, request, view):
+        return is_chatbot_available_for_user(request.user)
+
+
+class ChatbotStatusView(APIView):
+    """
+    Indique au frontend si le chatbot est disponible pour l'utilisateur courant.
+    Ne divulgue pas l'état interne de CHATBOT_STAFF_ONLY.
+    """
+
+    authentication_classes = [SessionAuthentication]
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        return Response(
+            {"available": is_chatbot_available_for_user(request.user)},
+            status=status.HTTP_200_OK,
+        )
+
+
 class ChatbotChatView(APIView):
     """
     Streaming conversation endpoint for the chatbot.
@@ -156,7 +197,7 @@ class ChatbotChatView(APIView):
     """
 
     authentication_classes = [SessionAuthentication]
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, CanAccessChatbot]
     throttle_classes = [ChatbotRateThrottle]
 
     def _resolve_conversation(self, user, raw_conv_id, current_path=""):
@@ -298,7 +339,7 @@ class ChatbotFeedbackView(APIView):
     """
 
     authentication_classes = [SessionAuthentication]
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, CanAccessChatbot]
 
     def post(self, request):
         data = request.data or {}

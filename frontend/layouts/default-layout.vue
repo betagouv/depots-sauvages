@@ -23,7 +23,7 @@
             {{ userStore.userDisplayName }}
           </div>
         </div>
-        <div class="fr-header__tools-item assistant-header-item">
+        <div v-if="chatbotAvailable" class="fr-header__tools-item assistant-header-item">
           <button
             type="button"
             class="assistant-pill-btn"
@@ -125,7 +125,7 @@
     </DsfrFooter>
 
     <!-- Volet latéral Assistant IA -->
-    <AssistantDrawer :is-open="isAssistantOpen" @close="isAssistantOpen = false" />
+    <AssistantDrawer v-if="chatbotAvailable" :is-open="isAssistantOpen" @close="isAssistantOpen = false" />
   </div>
 </template>
 
@@ -143,7 +143,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AssistantDrawer from '../components/AssistantDrawer.vue'
 import { useBreadcrumb } from '../composables/useBreadcrumb'
-import { getBypassAuthConfig } from '../services/api'
+import { getBypassAuthConfig, getChatbotStatus } from '../services/api'
 import { PROCONNECT_ENABLED } from '../services/config'
 import { LOGIN_URL, LOGOUT_URL } from '../services/urls'
 import { useAdminModeStore } from '../stores/admin-mode'
@@ -159,6 +159,7 @@ const route = useRoute()
 const router = useRouter()
 const adminModeStore = useAdminModeStore()
 const userStore = useUserStore()
+const chatbotAvailable = ref(false)
 const isAssistantOpen = ref(false)
 
 const openAssistant = () => {
@@ -272,6 +273,13 @@ onMounted(async () => {
     bypassEnabled.value = bypassConfig?.enabled ?? false
   } catch {
     bypassEnabled.value = false
+  }
+
+  try {
+    const chatbotStatus = await getChatbotStatus()
+    chatbotAvailable.value = chatbotStatus?.available ?? false
+  } catch {
+    chatbotAvailable.value = false
   }
 
   try {

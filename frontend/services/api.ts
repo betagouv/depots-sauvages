@@ -36,6 +36,7 @@ export const API_URLS = {
   proconnectRejectedInfo: `${API_URL}/proconnect/rejected-info/`,
   proconnectDemanderAcces: `${API_URL}/proconnect/demander-acces/`,
   backofficeProConnectConfig: `${API_URL}/backoffice/proconnect-config/`,
+  chatbotStatus: `${API_URL}/chatbot/status/`,
   chatbotConfig: `${API_URL}/chatbot/config/`,
   chatbotTestConnection: `${API_URL}/chatbot/test-connection/`,
   chatbotFeedback: `${API_URL}/chatbot/feedback/`,
@@ -193,6 +194,13 @@ export interface ChatbotConfigData {
   api_key_masked?: string
   default_system_prompt?: string
 }
+
+export interface ChatbotStatusResponse {
+  available: boolean
+}
+
+export const getChatbotStatus = (): Promise<ChatbotStatusResponse> =>
+  makeRequest(API_URLS.chatbotStatus, 'GET')
 
 export const getChatbotConfig = (): Promise<ChatbotConfigData> =>
   makeRequest(API_URLS.chatbotConfig, 'GET')

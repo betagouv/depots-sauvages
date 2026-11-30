@@ -634,3 +634,95 @@ def test_openai_adapter_emits_companion_text_when_draft_tool_has_empty_text(monk
 
     assert len(tool_events) == 1
     assert "/demarrer-constatation" in "".join(text_deltas)
+
+
+@pytest.mark.django_db
+def test_chatbot_disabled_blocks_chat_feedback_and_status(client, django_user_model, settings):
+    settings.CHATBOT_ENABLED = False
+    settings.CHATBOT_STAFF_ONLY = False
+
+    user = django_user_model.objects.create_user(username="agent", password="pwd")
+    staff = django_user_model.objects.create_user(username="staff", password="pwd", is_staff=True)
+
+    # Anonymous status
+    resp = client.get("/api/chatbot/status/")
+    assert resp.status_code == 200
+    assert resp.json() == {"available": False}
+
+    # Regular user blocked
+    client.force_login(user)
+    assert client.get("/api/chatbot/status/").json() == {"available": False}
+    assert (
+        client.post(
+            "/api/chatbot/chat/",
+            data={"messages": [{"role": "user", "content": "Bonjour"}]},
+            content_type="application/json",
+        ).status_code
+        == 403
+    )
+    assert (
+        client.post(
+            "/api/chatbot/feedback/",
+            data={"feedback": "up"},
+            content_type="application/json",
+        ).status_code
+        == 403
+    )
+
+    # Staff user also blocked on chat/feedback when CHATBOT_ENABLED=False,
+    # but can still access backoffice config to prepare deployment
+    client.force_login(staff)
+    assert client.get("/api/chatbot/status/").json() == {"available": False}
+    assert (
+        client.post(
+            "/api/chatbot/chat/",
+            data={"messages": [{"role": "user", "content": "Bonjour"}]},
+            content_type="application/json",
+        ).status_code
+        == 403
+    )
+    assert client.get("/api/chatbot/config/").status_code == 200
+
+
+@pytest.mark.django_db
+def test_chatbot_staff_only_restricts_access(client, django_user_model, settings):
+    settings.CHATBOT_ENABLED = True
+    settings.CHATBOT_STAFF_ONLY = True
+
+    user = django_user_model.objects.create_user(username="agent2", password="pwd")
+    staff = django_user_model.objects.create_user(username="staff2", password="pwd", is_staff=True)
+
+    # Anonymous cannot see chatbot
+    resp = client.get("/api/chatbot/status/")
+    assert resp.status_code == 200
+    assert resp.json() == {"available": False}
+
+    # Regular authenticated user is blocked
+    client.force_login(user)
+    assert client.get("/api/chatbot/status/").json() == {"available": False}
+    assert (
+        client.post(
+            "/api/chatbot/chat/",
+            data={"messages": [{"role": "user", "content": "Bonjour"}]},
+            content_type="application/json",
+        ).status_code
+        == 403
+    )
+    assert (
+        client.post(
+            "/api/chatbot/feedback/",
+            data={"feedback": "up"},
+            content_type="application/json",
+        ).status_code
+        == 403
+    )
+
+    # Staff user has access
+    client.force_login(staff)
+    assert client.get("/api/chatbot/status/").json() == {"available": True}
+    chat_resp = client.post(
+        "/api/chatbot/chat/",
+        data={"messages": [{"role": "user", "content": "Bonjour"}]},
+        content_type="application/json",
+    )
+    assert chat_resp.status_code == 200
