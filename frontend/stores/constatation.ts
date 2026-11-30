@@ -26,6 +26,7 @@ export const useConstatationStore = defineStore('constatation', {
     errors: {} as Record<string, string>,
     formData: createEmptyConstatation(),
     hasBeenSubmitted: false,
+    hasPendingChatbotDraft: false,
     saveError: null as string | null,
     isSubmitting: false,
     _autoSavePromise: null as Promise<any> | null,
@@ -45,12 +46,23 @@ export const useConstatationStore = defineStore('constatation', {
       this.saveError = null
       this.isSubmitting = false
       this.hasBeenSubmitted = false
+      this.hasPendingChatbotDraft = false
       this.lastSyncedModified = null
       this.serverSnapshot = null
       this.conflictModalVisible = false
       this.conflictBannerVisible = false
       this.conflictDetails = null
       this.isReloading = false
+    },
+
+    markPendingChatbotDraft() {
+      this.hasPendingChatbotDraft = true
+    },
+
+    consumePendingChatbotDraft(): boolean {
+      const pending = this.hasPendingChatbotDraft
+      this.hasPendingChatbotDraft = false
+      return pending
     },
 
     clearFieldError(field: string) {
@@ -317,6 +329,7 @@ export const useConstatationStore = defineStore('constatation', {
         formData.photos = formData.photos ?? []
 
         this.formData = formData
+        this.hasPendingChatbotDraft = false
         this.serverSnapshot = this._serializeForDiff()
       } catch (error) {
         console.error('Error loading constatation:', error)

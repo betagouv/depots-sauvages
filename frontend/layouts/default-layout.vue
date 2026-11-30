@@ -32,7 +32,13 @@
             aria-label="Assistant IA"
           >
             <div class="assistant-pill-icon-glow">
-              <svg class="assistant-pill-icon-svg" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <svg
+                class="assistant-pill-icon-svg"
+                viewBox="0 0 24 24"
+                fill="none"
+                xmlns="http://www.w3.org/2000/svg"
+                aria-hidden="true"
+              >
                 <path d="M12 2L13.8 8.2L20 10L13.8 11.8L12 18L10.2 11.8L4 10L10.2 8.2L12 2Z" fill="white" />
                 <path d="M19 16L20 19L23 20L20 21L19 24L18 21L15 20L18 19L19 16Z" fill="white" opacity="0.8" />
               </svg>
@@ -268,27 +274,24 @@ const quickLinks = computed<QuickLink[]>(() => {
 })
 
 onMounted(async () => {
-  try {
-    const bypassConfig = await getBypassAuthConfig()
-    bypassEnabled.value = bypassConfig?.enabled ?? false
-  } catch {
-    bypassEnabled.value = false
-  }
+  const [bypassResult, chatbotResult, userResult] = await Promise.allSettled([
+    getBypassAuthConfig(),
+    getChatbotStatus(),
+    userStore.fetchUserInfo(),
+  ])
 
-  try {
-    const chatbotStatus = await getChatbotStatus()
-    chatbotAvailable.value = chatbotStatus?.available ?? false
-  } catch {
-    chatbotAvailable.value = false
-  }
+  bypassEnabled.value =
+    bypassResult.status === 'fulfilled' ? (bypassResult.value?.enabled ?? false) : false
 
-  try {
-    const fetchedUserInfo = await userStore.fetchUserInfo()
-    if (!fetchedUserInfo.is_staff) {
+  chatbotAvailable.value =
+    chatbotResult.status === 'fulfilled' ? (chatbotResult.value?.available ?? false) : false
+
+  if (userResult.status === 'fulfilled') {
+    if (!userResult.value?.is_staff) {
       adminModeStore.setAdminMode(false)
     }
-  } catch (error) {
-    console.error('Failed to fetch user info:', error)
+  } else {
+    console.error('Failed to fetch user info:', userResult.reason)
     adminModeStore.setAdminMode(false)
   }
 })

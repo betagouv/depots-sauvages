@@ -9,6 +9,12 @@ export const formatDate = (dateStr?: string | null) => {
   return d.isValid() ? d.format('D MMMM YYYY [à] HH:mm') : 'Date invalide'
 }
 
+export const formatTime = (dateStr?: string | null) => {
+  if (!dateStr) return ''
+  const d = dayjs(dateStr)
+  return d.isValid() ? d.format('HH:mm') : ''
+}
+
 export const formatConstatationDate = (dateStr?: string | null, timeStr?: string | null) => {
   if (!dateStr) return 'Date inconnue'
 

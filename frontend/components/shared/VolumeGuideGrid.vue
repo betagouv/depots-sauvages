@@ -29,6 +29,7 @@
                 type="button"
                 class="fr-tag fr-tag--sm volume-tag"
                 :class="{ 'volume-tag--selected': currentVolumeM3 === val }"
+                :aria-pressed="currentVolumeM3 === val"
                 :title="`Sélectionner ${val} m³`"
                 @click="emit('select-volume', val, item.label)"
               >
