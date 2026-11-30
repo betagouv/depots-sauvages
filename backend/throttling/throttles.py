@@ -56,18 +56,34 @@ class UnsafeRateThrottle(BaseRateThrottle):
         return super().allow_request(request, view)
 
 
-class ChatbotRateThrottle(BaseRateThrottle):
+class BaseUserRateThrottle(BaseRateThrottle):
     """
-    Dedicated throttle class for the Chatbot streaming and AI requests
-    to prevent token abuse and Denial of Wallet / DoS.
-    Rates per user or per client IP.
+    Base throttle class for user-based rate limiting, with fallback to client IP
+    when the request is unauthenticated.
     """
-
-    rate = getattr(settings, "THROTTLE_CHATBOT_RATE", "20/m")
-    cache_key_prefix = "chatbot_throttle"
 
     def get_cache_key(self, request, view):
         if request.user and request.user.is_authenticated:
             return f"{self.cache_key_prefix}_user_{request.user.pk}"
         return super().get_cache_key(request, view)
+
+
+class ChatbotRateThrottle(BaseUserRateThrottle):
+    """
+    Dedicated burst throttle class for the Chatbot streaming and AI requests
+    to prevent token abuse and Denial of Wallet / DoS.
+    """
+
+    rate = getattr(settings, "THROTTLE_CHATBOT_RATE", "10/m")
+    cache_key_prefix = "chatbot_throttle"
+
+
+class ChatbotDailyRateThrottle(BaseUserRateThrottle):
+    """
+    Daily per-user throttle for Chatbot requests to protect the shared
+    LLM provider daily quota (RPD/TPD) from being exhausted by a single account.
+    """
+
+    rate = getattr(settings, "THROTTLE_CHATBOT_DAILY_RATE", "50/d")
+    cache_key_prefix = "chatbot_daily_throttle"
 

@@ -12,6 +12,10 @@ from backend.chatbot.retriever import get_retriever
 
 logger = logging.getLogger(__name__)
 
+MAX_HISTORY_MESSAGES = 10
+DEFAULT_MAX_OUTPUT_TOKENS = 1024
+RATE_LIMIT_RETRY_DELAY = 1.5
+
 TOOL_PROPOSE_CONSTATATION_DRAFT = {
     "type": "function",
     "function": {
@@ -459,6 +463,11 @@ class OpenAICompatibleAIAdapter(BaseAIAdapter):
         while openai_messages and openai_messages[-1].get("role") == "assistant":
             openai_messages.pop()
 
+        # Sliding window: keep system prompt + last MAX_HISTORY_MESSAGES turns
+        # to bound input token usage (TPM/TPD) on long conversations.
+        if len(openai_messages) > 1 + MAX_HISTORY_MESSAGES:
+            openai_messages = [openai_messages[0]] + openai_messages[-MAX_HISTORY_MESSAGES:]
+
         # Do not expose propose_constatation_draft when viewing a finalized dossier
         # or when the user is asking for a fine calculation rather than a new draft.
         allow_draft_tool = True
@@ -486,6 +495,7 @@ class OpenAICompatibleAIAdapter(BaseAIAdapter):
             "model": self.model,
             "messages": openai_messages,
             "stream": True,
+            "max_tokens": DEFAULT_MAX_OUTPUT_TOKENS,
         }
         if allow_draft_tool:
             payload["tools"] = [TOOL_PROPOSE_CONSTATATION_DRAFT]
@@ -513,14 +523,62 @@ class OpenAICompatibleAIAdapter(BaseAIAdapter):
             resp = requests.post(
                 url, headers=headers, json=payload, stream=True, timeout=self.timeout
             )
-            if not resp.ok:
-                logger.error(
-                    "LLM API returned error %s: %s | Payload sent: %s",
-                    resp.status_code,
-                    resp.text,
-                    json.dumps(payload, ensure_ascii=False),
+            if resp.status_code == 429:
+                retry_after = RATE_LIMIT_RETRY_DELAY
+                raw_retry_after = getattr(resp, "headers", {}).get("Retry-After")
+                if raw_retry_after:
+                    try:
+                        retry_after = min(max(float(raw_retry_after), 0.5), 3.0)
+                    except (TypeError, ValueError):
+                        retry_after = RATE_LIMIT_RETRY_DELAY
+                logger.warning(
+                    "LLM API rate-limited (429) on %s, retrying once in %.1fs",
+                    url,
+                    retry_after,
                 )
+                time.sleep(retry_after)
+                resp = requests.post(
+                    url, headers=headers, json=payload, stream=True, timeout=self.timeout
+                )
+
+            if resp.status_code == 429:
+                logger.warning("LLM API still rate-limited (429) after retry on %s", url)
+                yield sse_event(
+                    {
+                        "type": "error",
+                        "errorText": (
+                            "L'assistant est très sollicité en ce moment, "
+                            "veuillez réessayer dans quelques instants."
+                        ),
+                    }
+                )
+                return
+
+            if not resp.ok:
+                if self.debug_mode:
+                    logger.error(
+                        "LLM API returned error %s: %s | Payload sent: %s",
+                        resp.status_code,
+                        resp.text[:500],
+                        json.dumps(payload, ensure_ascii=False),
+                    )
+                else:
+                    logger.error(
+                        "LLM API returned error %s on %s: %s",
+                        resp.status_code,
+                        url,
+                        resp.text[:300],
+                    )
             resp.raise_for_status()
+        except requests.exceptions.Timeout:
+            logger.warning("Timeout (%ss) during LLM request to %s", self.timeout, url)
+            yield sse_event(
+                {
+                    "type": "error",
+                    "errorText": "La réponse prend plus de temps que prévu, veuillez réessayer.",
+                }
+            )
+            return
         except Exception as e:
             logger.exception("Error during LLM request to %s: %s", url, e)
             yield sse_event(

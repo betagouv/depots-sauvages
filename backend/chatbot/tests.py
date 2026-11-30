@@ -726,3 +726,149 @@ def test_chatbot_staff_only_restricts_access(client, django_user_model, settings
         content_type="application/json",
     )
     assert chat_resp.status_code == 200
+
+
+def test_chatbot_throttles_configured_for_burst_and_daily_limits():
+    from backend.chatbot.views import ChatbotChatView
+    from backend.settings import base as base_settings
+    from backend.throttling.throttles import ChatbotDailyRateThrottle, ChatbotRateThrottle
+
+    assert ChatbotRateThrottle in ChatbotChatView.throttle_classes
+    assert ChatbotDailyRateThrottle in ChatbotChatView.throttle_classes
+    assert base_settings.THROTTLE_CHATBOT_RATE == "10/m"
+    assert base_settings.THROTTLE_CHATBOT_DAILY_RATE == "50/d"
+
+
+@pytest.mark.django_db
+def test_chatbot_rejects_oversized_user_message(client, django_user_model, settings):
+    from backend.chatbot.views import MAX_USER_MESSAGE_CHARS
+
+    settings.CHATBOT_ENABLED = True
+    settings.CHATBOT_STAFF_ONLY = False
+    user = django_user_model.objects.create_user(username="longmsg_user", password="pwd")
+    client.force_login(user)
+
+    resp = client.post(
+        "/api/chatbot/chat/",
+        data={"messages": [{"role": "user", "content": "a" * (MAX_USER_MESSAGE_CHARS + 1)}]},
+        content_type="application/json",
+    )
+    assert resp.status_code == 400
+    assert "trop long" in resp.json()["detail"].lower()
+
+
+def test_openai_adapter_bounds_history_and_sets_max_tokens(monkeypatch):
+    import requests
+    from backend.chatbot.adapters import (
+        DEFAULT_MAX_OUTPUT_TOKENS,
+        MAX_HISTORY_MESSAGES,
+        OpenAICompatibleAIAdapter,
+    )
+
+    captured = []
+
+    class FakeResp:
+        ok = True
+        status_code = 200
+        headers = {}
+
+        def raise_for_status(self):
+            pass
+
+        def iter_lines(self):
+            yield b'data: {"choices":[{"delta":{"content":"OK"}}]}'
+            yield b"data: [DONE]"
+
+    def fake_post(url, headers=None, json=None, stream=None, timeout=None):
+        captured.append(json)
+        return FakeResp()
+
+    monkeypatch.setattr(requests, "post", fake_post)
+    adapter = OpenAICompatibleAIAdapter(
+        api_key="test-key", base_url="https://example.com/v1", model="test-model"
+    )
+
+    # 15 alternating messages (exceeds MAX_HISTORY_MESSAGES=10)
+    long_history = []
+    for i in range(15):
+        role = "user" if i % 2 == 0 else "assistant"
+        long_history.append({"role": role, "content": f"Message {i}"})
+
+    list(adapter.stream_chat(messages=long_history, context={}))
+    assert len(captured) == 1
+    payload = captured[0]
+    assert payload["max_tokens"] == DEFAULT_MAX_OUTPUT_TOKENS
+    # 1 system prompt + MAX_HISTORY_MESSAGES recent messages
+    assert len(payload["messages"]) == 1 + MAX_HISTORY_MESSAGES
+    assert payload["messages"][0]["role"] == "system"
+    assert payload["messages"][-1]["content"] == "Message 14"
+
+
+def test_openai_adapter_retries_once_on_429_and_returns_friendly_error(monkeypatch):
+    import json as json_lib
+    import time
+    import requests
+    from backend.chatbot.adapters import OpenAICompatibleAIAdapter
+
+    calls = {"count": 0}
+    sleeps = []
+
+    class Fake429Resp:
+        ok = False
+        status_code = 429
+        headers = {"Retry-After": "1"}
+        text = "Rate limit exceeded"
+
+        def raise_for_status(self):
+            raise requests.HTTPError("429")
+
+    def fake_post(*args, **kwargs):
+        calls["count"] += 1
+        return Fake429Resp()
+
+    monkeypatch.setattr(requests, "post", fake_post)
+    monkeypatch.setattr(time, "sleep", lambda s: sleeps.append(s))
+
+    adapter = OpenAICompatibleAIAdapter(
+        api_key="test-key", base_url="https://example.com/v1", model="test-model"
+    )
+    events = list(
+        adapter.stream_chat(messages=[{"role": "user", "content": "Bonjour"}], context={})
+    )
+    assert calls["count"] == 2
+    assert sleeps == [1.0]
+    parsed = [
+        json_lib.loads(e[6:])
+        for e in events
+        if isinstance(e, str) and e.startswith("data: ") and e.strip() != "data: [DONE]"
+    ]
+    assert any(
+        ev.get("type") == "error" and "très sollicité" in ev.get("errorText", "")
+        for ev in parsed
+    )
+
+
+def test_openai_adapter_returns_friendly_error_on_timeout(monkeypatch):
+    import json as json_lib
+    import requests
+    from backend.chatbot.adapters import OpenAICompatibleAIAdapter
+
+    def fake_post(*args, **kwargs):
+        raise requests.exceptions.Timeout("Read timed out")
+
+    monkeypatch.setattr(requests, "post", fake_post)
+    adapter = OpenAICompatibleAIAdapter(
+        api_key="test-key", base_url="https://example.com/v1", model="test-model"
+    )
+    events = list(
+        adapter.stream_chat(messages=[{"role": "user", "content": "Bonjour"}], context={})
+    )
+    parsed = [
+        json_lib.loads(e[6:])
+        for e in events
+        if isinstance(e, str) and e.startswith("data: ") and e.strip() != "data: [DONE]"
+    ]
+    assert any(
+        ev.get("type") == "error" and "plus de temps que prévu" in ev.get("errorText", "")
+        for ev in parsed
+    )

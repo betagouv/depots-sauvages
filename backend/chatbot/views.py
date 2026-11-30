@@ -21,7 +21,9 @@ from backend.chatbot.serializers import (
     ChatbotConversationDetailSerializer,
     ChatbotConversationListSerializer,
 )
-from backend.throttling.throttles import ChatbotRateThrottle
+from backend.throttling.throttles import ChatbotDailyRateThrottle, ChatbotRateThrottle
+
+MAX_USER_MESSAGE_CHARS = 2000
 
 logger = logging.getLogger(__name__)
 
@@ -198,7 +200,7 @@ class ChatbotChatView(APIView):
 
     authentication_classes = [SessionAuthentication]
     permission_classes = [IsAuthenticated, CanAccessChatbot]
-    throttle_classes = [ChatbotRateThrottle]
+    throttle_classes = [ChatbotRateThrottle, ChatbotDailyRateThrottle]
 
     def _resolve_conversation(self, user, raw_conv_id, current_path=""):
         conv_uuid = None
@@ -230,6 +232,30 @@ class ChatbotChatView(APIView):
     def post(self, request, *args, **kwargs):
         data = request.data
         messages = data.get("messages", [])
+
+        # Guardrail: reject oversized user messages before calling the LLM
+        if isinstance(messages, list):
+            for msg in reversed(messages):
+                if isinstance(msg, dict) and msg.get("role") == "user":
+                    text_parts = []
+                    if isinstance(msg.get("content"), str):
+                        text_parts.append(msg["content"])
+                    elif isinstance(msg.get("parts"), list):
+                        for p in msg["parts"]:
+                            if isinstance(p, dict) and p.get("type") == "text":
+                                text_parts.append(str(p.get("text", "")))
+                    user_text = "".join(text_parts)
+                    if len(user_text) > MAX_USER_MESSAGE_CHARS:
+                        return Response(
+                            {
+                                "detail": (
+                                    f"Votre message est trop long "
+                                    f"(maximum {MAX_USER_MESSAGE_CHARS} caractères)."
+                                )
+                            },
+                            status=status.HTTP_400_BAD_REQUEST,
+                        )
+                    break
         raw_client_context = (
             data.get("context", {}) if isinstance(data.get("context"), dict) else {}
         )
