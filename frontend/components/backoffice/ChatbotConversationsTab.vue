@@ -1,14 +1,18 @@
 <template>
-  <div class="fr-tabs__panel fr-tabs__panel--selected" role="tabpanel">
+  <div class="fr-tabs__panel fr-tabs__panel--selected" role="tabpanel" tabindex="0">
     <!-- Entête avec statistiques clés -->
     <div class="bo-header-row fr-mb-3w">
       <div class="bo-header-row__title">
-        <h2 class="fr-h3 fr-mb-0-5v">
-          <span class="fr-icon-discuss-line fr-text-title-blue-france fr-mr-1w" aria-hidden="true"></span>
+        <h2 class="fr-h3 fr-mb-1v">
+          <span
+            class="fr-icon-discuss-line fr-text-title--blue-france fr-mr-1w"
+            aria-hidden="true"
+          ></span>
           Suivi des conversations Chatbot
         </h2>
-        <p class="fr-text--sm fr-text-mention-grey fr-mb-0">
-          Consultez et analysez les questions et besoins exprimés par les agents et élus via l'Assistant IA.
+        <p class="fr-text--sm fr-text-mention--grey fr-mb-0">
+          Consultez et analysez les questions et besoins exprimés par les agents et élus via
+          l'Assistant IA.
         </p>
       </div>
 
@@ -19,35 +23,39 @@
           :disabled="isLoading"
           @click="fetchConversations"
         >
-          <span :class="isLoading ? 'fr-icon-refresh-line' : 'fr-icon-refresh-line'" class="fr-mr-1w" aria-hidden="true"></span>
+          <span class="fr-icon-refresh-line fr-mr-1w" aria-hidden="true"></span>
           Actualiser
         </button>
       </div>
+    </div>
+
+    <div v-if="errorMessage" class="fr-alert fr-alert--error fr-mb-3w" role="alert">
+      <p>{{ errorMessage }}</p>
     </div>
 
     <!-- Tuiles d'indicateurs rapides (KPIs) -->
     <div class="fr-grid-row fr-grid-row--gutters fr-mb-3w">
       <div class="fr-col-12 fr-col-sm-6 fr-col-md-3">
         <div class="fr-card fr-p-2w kpi-card">
-          <span class="fr-text--xs fr-text-mention-grey fr-mb-1v">Total conversations</span>
+          <span class="fr-text--xs fr-text-mention--grey fr-mb-1v">Total conversations</span>
           <strong class="fr-h4 fr-mb-0 text-primary">{{ stats.total_conversations }}</strong>
         </div>
       </div>
       <div class="fr-col-12 fr-col-sm-6 fr-col-md-3">
         <div class="fr-card fr-p-2w kpi-card">
-          <span class="fr-text--xs fr-text-mention-grey fr-mb-1v">Brouillons de constat créés</span>
+          <span class="fr-text--xs fr-text-mention--grey fr-mb-1v">Brouillons de constat créés</span>
           <strong class="fr-h4 fr-mb-0 text-success">{{ stats.drafts_count }}</strong>
         </div>
       </div>
       <div class="fr-col-12 fr-col-sm-6 fr-col-md-3">
         <div class="fr-card fr-p-2w kpi-card">
-          <span class="fr-text--xs fr-text-mention-grey fr-mb-1v">Avis utiles (👍)</span>
+          <span class="fr-text--xs fr-text-mention--grey fr-mb-1v">Avis utiles (👍)</span>
           <strong class="fr-h4 fr-mb-0 text-success">{{ stats.positive_count }}</strong>
         </div>
       </div>
       <div class="fr-col-12 fr-col-sm-6 fr-col-md-3">
         <div class="fr-card fr-p-2w kpi-card">
-          <span class="fr-text--xs fr-text-mention-grey fr-mb-1v">À améliorer (👎)</span>
+          <span class="fr-text--xs fr-text-mention--grey fr-mb-1v">À améliorer (👎)</span>
           <strong class="fr-h4 fr-mb-0 text-danger">{{ stats.negative_count }}</strong>
         </div>
       </div>
@@ -62,7 +70,7 @@
           v-model="filters.search"
           type="text"
           class="fr-input bo-w-full"
-          placeholder="🔍 Rechercher par email, contenu de message, page..."
+          placeholder="Rechercher par email, contenu de message, page..."
           @keyup.enter="applyFilters"
         />
       </div>
@@ -79,7 +87,12 @@
 
         <div class="bo-filter-group-vertical">
           <label class="bo-filter-label" for="filter-feedback">Appréciation usager</label>
-          <select id="filter-feedback" v-model="filters.feedback" class="fr-select" @change="applyFilters">
+          <select
+            id="filter-feedback"
+            v-model="filters.feedback"
+            class="fr-select"
+            @change="applyFilters"
+          >
             <option value="">Tous les retours</option>
             <option value="up">👍 Utile</option>
             <option value="down">👎 À améliorer</option>
@@ -87,12 +100,8 @@
           </select>
         </div>
 
-        <div class="bo-filter-group-vertical d-flex align-items-end">
-          <button
-            type="button"
-            class="fr-btn fr-btn--secondary fr-btn--sm"
-            @click="resetFilters"
-          >
+        <div class="bo-filter-group-vertical conv-filter-actions">
+          <button type="button" class="fr-btn fr-btn--secondary fr-btn--sm" @click="resetFilters">
             Réinitialiser
           </button>
         </div>
@@ -100,28 +109,17 @@
     </div>
 
     <!-- Barre d'état & Pagination -->
-    <div class="fr-mb-2w bo-info-bar d-flex justify-content-between align-items-center flex-wrap" style="gap: 1rem">
+    <div class="fr-mb-2w bo-info-bar conv-info-bar">
       <span class="fr-text--sm fr-text-mention--grey fr-mb-0">
         <strong>{{ totalCount }}</strong> conversation(s) trouvée(s)
       </span>
 
-      <div v-if="totalPages > 1" class="d-flex align-items-center" style="gap: 0.5rem">
-        <button
-          class="fr-btn fr-btn--tertiary-no-outline fr-btn--sm"
-          :disabled="page <= 1"
-          @click="changePage(page - 1)"
-        >
-          Précédent
-        </button>
-        <span class="fr-text--xs fr-text-mention--grey">Page {{ page }} / {{ totalPages }}</span>
-        <button
-          class="fr-btn fr-btn--tertiary-no-outline fr-btn--sm"
-          :disabled="page >= totalPages"
-          @click="changePage(page + 1)"
-        >
-          Suivant
-        </button>
-      </div>
+      <DsfrPagination
+        v-if="totalPages > 1"
+        :current-page="page - 1"
+        :pages="pages"
+        @update:current-page="(idx) => changePage(idx + 1)"
+      />
     </div>
 
     <!-- Tableau des conversations -->
@@ -129,24 +127,24 @@
       <table class="bo-table">
         <thead>
           <tr>
-            <th>Date</th>
-            <th>Utilisateur</th>
-            <th>Page d'origine</th>
-            <th>Premier message (question usager)</th>
-            <th>Nb échanges</th>
-            <th>Brouillon</th>
-            <th>Avis</th>
-            <th class="text-right">Action</th>
+            <th scope="col">Date</th>
+            <th scope="col">Utilisateur</th>
+            <th scope="col">Page d'origine</th>
+            <th scope="col">Premier message (question usager)</th>
+            <th scope="col" class="conv-cell-center">Nb échanges</th>
+            <th scope="col" class="conv-cell-center">Brouillon</th>
+            <th scope="col" class="conv-cell-center">Avis</th>
+            <th scope="col" class="conv-cell-right">Action</th>
           </tr>
         </thead>
         <tbody>
           <tr v-if="isLoading">
-            <td colspan="8" class="text-center fr-py-3w">
+            <td colspan="8" class="conv-cell-center fr-py-3w" role="status" aria-live="polite">
               Chargement des conversations...
             </td>
           </tr>
           <tr v-else-if="conversations.length === 0">
-            <td colspan="8" class="text-center fr-py-3w fr-text-mention-grey">
+            <td colspan="8" class="conv-cell-center fr-py-3w fr-text-mention--grey">
               Aucune conversation trouvée pour ces critères.
             </td>
           </tr>
@@ -160,7 +158,7 @@
               <strong>{{ formatDate(conv.updated_at) }}</strong>
             </td>
             <td>
-              <div class="fr-text--xs font-weight-bold">{{ conv.user_name || 'Agent' }}</div>
+              <div class="fr-text--xs fr-text--bold">{{ conv.user_name || 'Agent' }}</div>
               <div class="fr-text--xs fr-text-mention--grey">{{ conv.user_email }}</div>
             </td>
             <td class="fr-text--xs">
@@ -169,10 +167,10 @@
             <td class="fr-text--xs message-preview-cell" :title="conv.first_user_message">
               {{ conv.first_user_message || '—' }}
             </td>
-            <td class="fr-text--xs text-center">
+            <td class="fr-text--xs conv-cell-center">
               <span class="fr-badge fr-badge--sm fr-badge--no-icon">{{ conv.messages_count }}</span>
             </td>
-            <td class="fr-text--xs text-center">
+            <td class="fr-text--xs conv-cell-center">
               <span
                 v-if="conv.has_draft_proposed"
                 class="fr-badge fr-badge--sm fr-badge--success fr-badge--no-icon"
@@ -181,23 +179,27 @@
               </span>
               <span v-else class="fr-text-mention--grey">—</span>
             </td>
-            <td class="fr-text--xs text-center">
-              <span v-if="conv.feedback === 'up'" title="Utile">👍</span>
-              <span v-else-if="conv.feedback === 'down'" title="À améliorer">👎</span>
+            <td class="fr-text--xs conv-cell-center">
+              <span v-if="conv.feedback === 'up'" title="Utile" aria-label="Utile">👍</span>
+              <span v-else-if="conv.feedback === 'down'" title="À améliorer" aria-label="À améliorer">
+                👎
+              </span>
               <span v-else class="fr-text-mention--grey">—</span>
             </td>
-            <td class="text-right whitespace-nowrap" @click.stop>
+            <td class="conv-cell-right whitespace-nowrap" @click.stop>
               <button
                 type="button"
                 class="fr-btn fr-btn--tertiary-no-outline fr-btn--sm fr-icon-eye-line"
                 title="Consulter le fil complet"
+                aria-label="Consulter le fil complet"
                 @click="openDetail(conv.id)"
               ></button>
               <button
                 type="button"
                 class="fr-btn fr-btn--tertiary-no-outline fr-btn--sm fr-icon-delete-line text-danger"
                 title="Supprimer la conversation"
-                @click="confirmDelete(conv.id)"
+                aria-label="Supprimer la conversation"
+                @click="requestDelete(conv.id)"
               ></button>
             </td>
           </tr>
@@ -205,87 +207,94 @@
       </table>
     </div>
 
-    <!-- Modale de détail / Lecture du fil de discussion -->
-    <div
-      v-if="selectedConversation"
-      class="conversation-modal-backdrop"
-      @click.self="selectedConversation = null"
+    <!-- Modale DSFR de détail / Lecture du fil de discussion -->
+    <DsfrModal
+      :opened="Boolean(selectedConversation)"
+      title="Conversation Chatbot"
+      size="lg"
+      :actions="detailModalActions"
+      @close="selectedConversation = null"
     >
-      <div class="conversation-modal-dialog">
-        <header class="conversation-modal-header fr-p-3w">
-          <div>
-            <h3 class="fr-h5 fr-mb-1v">Conversation Chatbot</h3>
-            <p class="fr-text--xs fr-text-mention-grey fr-mb-0">
-              Utilisateur : <strong>{{ selectedConversation.user_email }}</strong> |
-              Page : <code>{{ selectedConversation.current_path || '/' }}</code> |
-              Dernier message : {{ formatDate(selectedConversation.updated_at) }}
-            </p>
-          </div>
-          <button
-            class="fr-btn fr-btn--tertiary-no-outline fr-btn--sm fr-icon-close-line"
-            title="Fermer"
-            @click="selectedConversation = null"
-          ></button>
-        </header>
+      <div v-if="selectedConversation">
+        <p class="fr-text--xs fr-text-mention--grey fr-mb-2w">
+          Utilisateur : <strong>{{ selectedConversation.user_email }}</strong> | Page :
+          <code>{{ selectedConversation.current_path || '/' }}</code> | Dernier message :
+          {{ formatDate(selectedConversation.updated_at) }}
+        </p>
 
-        <div class="conversation-modal-body fr-p-3w">
+        <div class="conversation-modal-body fr-p-2w">
           <div
             v-for="(msg, idx) in selectedConversation.messages"
-            :key="idx"
+            :key="msg.id || idx"
             class="dialog-bubble fr-mb-2w"
             :class="msg.role === 'user' ? 'dialog-bubble--user' : 'dialog-bubble--assistant'"
           >
             <div class="dialog-bubble__header fr-text--xs fr-mb-1v">
-              <strong>{{ msg.role === 'user' ? (selectedConversation.user_name || 'Usager') : 'Assistant IA' }}</strong>
-              <span class="fr-ml-1w fr-text-mention-grey">{{ formatTime(msg.timestamp) }}</span>
-              <span v-if="msg.feedback === 'up'" class="fr-ml-1w" title="Avis usager positif">👍</span>
-              <span v-if="msg.feedback === 'down'" class="fr-ml-1w" title="Avis usager négatif">👎</span>
+              <strong>
+                {{
+                  msg.role === 'user' ? selectedConversation.user_name || 'Usager' : 'Assistant IA'
+                }}
+              </strong>
+              <span class="fr-ml-1w fr-text-mention--grey">{{ formatTime(msg.timestamp) }}</span>
+              <span v-if="msg.feedback === 'up'" class="fr-ml-1w" title="Avis usager positif">
+                👍
+              </span>
+              <span v-if="msg.feedback === 'down'" class="fr-ml-1w" title="Avis usager négatif">
+                👎
+              </span>
             </div>
             <div
               v-if="msg.role === 'assistant'"
               class="dialog-bubble__content dialog-bubble__content--markdown fr-text--sm"
-              v-html="renderMarkdown(msg.content)"
+              v-html="renderSafeMarkdown(msg.content)"
             ></div>
-            <div
-              v-else
-              class="dialog-bubble__content dialog-bubble__content--user fr-text--sm"
-            >
+            <div v-else class="dialog-bubble__content dialog-bubble__content--user fr-text--sm">
               {{ msg.content }}
             </div>
-            <div v-if="msg.tool_calls && msg.tool_calls.length > 0" class="dialog-tool-call fr-mt-1w fr-p-2w">
-              <span class="fr-badge fr-badge--sm fr-badge--info fr-mb-1v">Proposition de brouillon</span>
+            <div
+              v-if="msg.tool_calls && msg.tool_calls.length > 0"
+              class="dialog-tool-call fr-mt-1w fr-p-2w"
+            >
+              <span class="fr-badge fr-badge--sm fr-badge--info fr-mb-1v">
+                Proposition de brouillon
+              </span>
               <pre class="fr-text--xs fr-mb-0">{{ JSON.stringify(msg.tool_calls, null, 2) }}</pre>
             </div>
           </div>
         </div>
-
-        <footer class="conversation-modal-footer fr-p-2w d-flex justify-content-end">
-          <button
-            type="button"
-            class="fr-btn fr-btn--secondary fr-btn--sm"
-            @click="selectedConversation = null"
-          >
-            Fermer
-          </button>
-        </footer>
       </div>
-    </div>
+    </DsfrModal>
+
+    <ConfirmModal
+      :opened="Boolean(conversationToDelete)"
+      title="Supprimer la conversation ?"
+      message="Voulez-vous vraiment supprimer cette conversation ? Cette action est irréversible."
+      confirm-button-label="Oui, supprimer"
+      cancel-button-label="Annuler"
+      :is-danger="true"
+      @close="conversationToDelete = null"
+      @confirm="executeDelete"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, computed, onMounted } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
+import { DsfrModal, DsfrPagination } from '@gouvminint/vue-dsfr'
+import ConfirmModal from '@/components/shared/ConfirmModal.vue'
 import {
-  getChatbotConversations,
-  getChatbotConversationDetail,
   deleteChatbotConversation,
-  type ChatbotConversationSummary,
+  getChatbotConversationDetail,
+  getChatbotConversations,
   type ChatbotConversationDetail,
+  type ChatbotConversationSummary,
 } from '@/services/api'
-import { marked } from 'marked'
-import DOMPurify from 'dompurify'
+import { extractApiErrorMessage } from '@/utils/apiErrors'
+import { formatDate, formatTime } from '@/utils/date'
+import { renderSafeMarkdown } from '@/utils/markdown'
 
 const isLoading = ref(true)
+const errorMessage = ref('')
 const conversations = ref<ChatbotConversationSummary[]>([])
 const totalCount = ref(0)
 const page = ref(1)
@@ -304,35 +313,31 @@ const filters = reactive({
 })
 
 const selectedConversation = ref<ChatbotConversationDetail | null>(null)
+const conversationToDelete = ref<string | null>(null)
 
 const totalPages = computed(() => Math.ceil(totalCount.value / pageSize.value) || 1)
 
-const formatDate = (isoString: string) => {
-  if (!isoString) return ''
-  const d = new Date(isoString)
-  return d.toLocaleDateString('fr-FR', {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  })
-}
+const pages = computed(() =>
+  Array.from({ length: totalPages.value }, (_, i) => ({
+    label: String(i + 1),
+    title: `Page ${i + 1}`,
+    href: '#',
+  }))
+)
 
-const formatTime = (isoString?: string) => {
-  if (!isoString) return ''
-  const d = new Date(isoString)
-  return d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
-}
-
-const renderMarkdown = (content?: string): string => {
-  if (!content || typeof content !== 'string') return ''
-  const rawHtml = marked.parse(content, { breaks: true, gfm: true }) as string
-  return DOMPurify.sanitize(rawHtml)
-}
+const detailModalActions = computed(() => [
+  {
+    label: 'Fermer',
+    secondary: true,
+    onClick: () => {
+      selectedConversation.value = null
+    },
+  },
+])
 
 const fetchConversations = async () => {
   isLoading.value = true
+  errorMessage.value = ''
   try {
     const res = await getChatbotConversations({
       page: page.value,
@@ -349,8 +354,12 @@ const fetchConversations = async () => {
       stats.positive_count = res.stats.positive_count || 0
       stats.negative_count = res.stats.negative_count || 0
     }
-  } catch (err) {
+  } catch (err: unknown) {
     console.error('Error fetching chatbot conversations:', err)
+    errorMessage.value = extractApiErrorMessage(
+      err,
+      'Impossible de charger les conversations du Chatbot.'
+    )
   } finally {
     isLoading.value = false
   }
@@ -370,30 +379,48 @@ const resetFilters = () => {
 }
 
 const changePage = (newPage: number) => {
-  page.value = newPage
-  fetchConversations()
-}
-
-const openDetail = async (id: string) => {
-  try {
-    const detail = await getChatbotConversationDetail(id)
-    selectedConversation.value = detail
-  } catch (err) {
-    console.error('Error fetching conversation detail:', err)
+  if (newPage >= 1 && newPage <= totalPages.value) {
+    page.value = newPage
+    fetchConversations()
   }
 }
 
-const confirmDelete = async (id: string) => {
-  if (confirm('Voulez-vous supprimer cette conversation ?')) {
-    try {
-      await deleteChatbotConversation(id)
-      fetchConversations()
-      if (selectedConversation.value?.id === id) {
-        selectedConversation.value = null
-      }
-    } catch (err) {
-      console.error('Error deleting conversation:', err)
+const openDetail = async (id: string) => {
+  errorMessage.value = ''
+  try {
+    const detail = await getChatbotConversationDetail(id)
+    selectedConversation.value = detail
+  } catch (err: unknown) {
+    console.error('Error fetching conversation detail:', err)
+    errorMessage.value = extractApiErrorMessage(
+      err,
+      'Impossible de charger le détail de cette conversation.'
+    )
+  }
+}
+
+const requestDelete = (id: string) => {
+  conversationToDelete.value = id
+}
+
+const executeDelete = async () => {
+  const id = conversationToDelete.value
+  conversationToDelete.value = null
+  if (!id) return
+
+  errorMessage.value = ''
+  try {
+    await deleteChatbotConversation(id)
+    if (selectedConversation.value?.id === id) {
+      selectedConversation.value = null
     }
+    await fetchConversations()
+  } catch (err: unknown) {
+    console.error('Error deleting conversation:', err)
+    errorMessage.value = extractApiErrorMessage(
+      err,
+      'Erreur lors de la suppression de la conversation.'
+    )
   }
 }
 
@@ -403,6 +430,19 @@ onMounted(() => {
 </script>
 
 <style scoped>
+.bo-header-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1rem;
+}
+
+.bo-header-row__actions {
+  display: flex;
+  gap: 0.75rem;
+  flex-shrink: 0;
+}
+
 .kpi-card {
   background-color: var(--background-default-grey);
   border: 1px solid var(--border-default-grey);
@@ -421,6 +461,27 @@ onMounted(() => {
 
 .text-danger {
   color: var(--text-default-error, #ce0500);
+}
+
+.conv-filter-actions {
+  display: flex;
+  align-items: flex-end;
+}
+
+.conv-info-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+
+.conv-cell-center {
+  text-align: center;
+}
+
+.conv-cell-right {
+  text-align: right;
 }
 
 .hover-row:hover {
@@ -442,50 +503,12 @@ onMounted(() => {
   white-space: nowrap;
 }
 
-.conversation-modal-backdrop {
-  position: fixed;
-  top: 0;
-  left: 0;
-  width: 100vw;
-  height: 100vh;
-  background-color: rgba(0, 0, 18, 0.5);
-  backdrop-filter: blur(2px);
-  z-index: 1100;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 1.5rem;
-}
-
-.conversation-modal-dialog {
-  background: #ffffff;
-  border-radius: 12px;
-  width: 760px;
-  max-width: 100%;
-  max-height: 90vh;
-  display: flex;
-  flex-direction: column;
-  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.2);
-  overflow: hidden;
-}
-
-.conversation-modal-header {
-  border-bottom: 1px solid var(--border-default-grey, #e5e5e5);
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  background-color: #fafbfe;
-}
-
 .conversation-modal-body {
-  flex: 1;
+  max-height: 60vh;
   overflow-y: auto;
   background-color: #f9f9fb;
-}
-
-.conversation-modal-footer {
-  border-top: 1px solid var(--border-default-grey, #e5e5e5);
-  background-color: #ffffff;
+  border-radius: 8px;
+  border: 1px solid var(--border-default-grey, #e5e5e5);
 }
 
 .dialog-bubble {

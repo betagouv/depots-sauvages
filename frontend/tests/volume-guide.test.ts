@@ -23,7 +23,7 @@ describe('VolumeGuideGrid.vue', () => {
     expect(wrapper.emitted('select-volume')![0]).toEqual([0.1, 'Sac poubelle standard'])
   })
 
-  it('applique la classe sélectionnée sur la valeur courante', () => {
+  it('applique la classe sélectionnée et aria-pressed sur la valeur courante', () => {
     const wrapper = mount(VolumeGuideGrid, {
       props: {
         currentVolumeM3: 1.5,
@@ -32,6 +32,10 @@ describe('VolumeGuideGrid.vue', () => {
     const selectedButton = wrapper.find('.volume-tag--selected')
     expect(selectedButton.exists()).toBe(true)
     expect(selectedButton.text()).toContain('1.5 m³')
+    expect(selectedButton.attributes('aria-pressed')).toBe('true')
+
+    const unselectedButton = wrapper.findAll('.volume-tag').find((btn) => btn.text().includes('0.1 m³'))
+    expect(unselectedButton?.attributes('aria-pressed')).toBe('false')
   })
 })
 

@@ -6,7 +6,7 @@
           class="fr-h1"
           style="margin-bottom: 0.5rem; display: flex; align-items: center; gap: 0.75rem"
         >
-          <span class="fr-icon-settings-5-line fr-text-title-blue-france" aria-hidden="true"></span>
+          <span class="fr-icon-settings-5-line fr-text-title--blue-france" aria-hidden="true"></span>
           Back-office de Pilotage
         </h1>
       </div>
@@ -142,7 +142,7 @@ const selectedProcedureId = computed(() => {
 onMounted(async () => {
   if (currentTab.value === 'dashboard') {
     await store.fetchDashboardStats()
-  } else {
+  } else if (currentTab.value === 'list' || currentTab.value === 'detail') {
     await store.fetchProcedures()
   }
 })

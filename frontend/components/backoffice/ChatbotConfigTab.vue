@@ -6,14 +6,14 @@
   >
     <div class="bo-header-row fr-mb-3w">
       <div class="bo-header-row__title">
-        <h2 class="fr-h3 fr-mb-0-5v">
+        <h2 class="fr-h3 fr-mb-1v">
           <span
-            class="fr-icon-chat-3-line fr-text-title-blue-france fr-mr-1w"
+            class="fr-icon-chat-3-line fr-text-title--blue-france fr-mr-1w"
             aria-hidden="true"
           ></span>
           Configuration de l’Assistant IA (Chatbot)
         </h2>
-        <p class="fr-text--sm fr-text-mention-grey fr-mb-0">
+        <p class="fr-text--sm fr-text-mention--grey fr-mb-0">
           Personnalisez le fournisseur LLM, le modèle, la clé d'API et le prompt système officiel
           sans avoir à redémarrer les conteneurs ou modifier les fichiers d’environnement.
         </p>
@@ -42,34 +42,41 @@
             class="fr-mr-1w"
             aria-hidden="true"
           ></span>
-          {{ isSaving ? 'Enregistrement...' : hasUnsavedChanges ? 'Enregistrer les modifications' : 'À jour' }}
+          {{
+            isSaving
+              ? 'Enregistrement...'
+              : hasUnsavedChanges
+                ? 'Enregistrer les modifications'
+                : 'À jour'
+          }}
         </button>
       </div>
     </div>
 
-    <!-- Alertes Feedback -->
-    <div v-if="successMessage" class="fr-alert fr-alert--success fr-mb-3w">
+    <div v-if="successMessage" class="fr-alert fr-alert--success fr-mb-3w" role="status">
       <p>{{ successMessage }}</p>
     </div>
 
-    <div v-if="errorMessage" class="fr-alert fr-alert--error fr-mb-3w">
+    <div v-if="errorMessage" class="fr-alert fr-alert--error fr-mb-3w" role="alert">
       <p>{{ errorMessage }}</p>
     </div>
 
-    <div v-if="isLoading" class="fr-py-4w text-center">
+    <div v-if="isLoading" class="fr-py-4w config-loading" role="status" aria-live="polite">
       <p class="fr-text--lead">Chargement de la configuration du Chatbot...</p>
     </div>
 
     <div v-else class="fr-grid-row fr-grid-row--gutters">
       <!-- Section 1 : Paramètres du Modèle & API -->
       <div class="fr-col-12 fr-col-lg-5 fr-mb-3w">
-        <div class="fr-card fr-p-3w bo-rule-card h-100">
+        <div class="fr-card fr-p-3w bo-rule-card config-card">
           <h3 class="fr-h4 fr-mb-2w">
-            <span class="fr-icon-settings-5-line fr-mr-1w fr-text-title-blue-france" aria-hidden="true"></span>
+            <span
+              class="fr-icon-settings-5-line fr-mr-1w fr-text-title--blue-france"
+              aria-hidden="true"
+            ></span>
             Moteur d’inférence LLM
           </h3>
 
-          <!-- Fournisseur -->
           <div class="fr-select-group fr-mb-2w">
             <label class="fr-label" for="chatbot-provider">
               Fournisseur d'IA
@@ -81,19 +88,22 @@
               class="fr-select"
               @change="onProviderChange"
             >
-              <option value="mock">Mock (Simulateur local - sans coût d'API)</option>
-              <option value="openrouter">OpenRouter (DeepSeek, Llama, Claude, etc.)</option>
-              <option value="mistral">Mistral AI (Plateforme officielle)</option>
-              <option value="albert">Albert API (Étalab / DINUM - Souverain)</option>
-              <option value="custom">Compatible OpenAI personnalisé</option>
+              <option
+                v-for="preset in CHATBOT_PROVIDER_OPTIONS"
+                :key="preset.value"
+                :value="preset.value"
+              >
+                {{ preset.label }}
+              </option>
             </select>
           </div>
 
-          <!-- Modèle -->
           <div class="fr-input-group fr-mb-2w" v-if="form.provider !== 'mock'">
             <label class="fr-label" for="chatbot-model">
               Modèle
-              <span class="fr-hint-text">Nom technique du modèle (ex: deepseek/deepseek-v4-flash-latest)</span>
+              <span class="fr-hint-text">
+                Nom technique du modèle (ex: deepseek/deepseek-v4-flash-latest)
+              </span>
             </label>
             <input
               id="chatbot-model"
@@ -104,7 +114,6 @@
             />
           </div>
 
-          <!-- URL de Base API -->
           <div class="fr-input-group fr-mb-2w" v-if="form.provider !== 'mock'">
             <label class="fr-label" for="chatbot-base-url">
               URL de base (Base URL)
@@ -117,52 +126,38 @@
               class="fr-input"
               :placeholder="suggestedBaseUrlPlaceholder"
             />
-            <!-- Hints d'URL fréquentes cliquables -->
             <div class="fr-mt-1w">
-              <span class="fr-text--xs fr-text-mention-grey fr-mr-1w">Exemples fréquents :</span>
-              <div class="d-flex flex-wrap" style="gap: 0.35rem; margin-top: 0.25rem;">
+              <span class="fr-text--xs fr-text-mention--grey fr-mr-1w">Exemples fréquents :</span>
+              <div class="config-url-hints">
                 <button
+                  v-for="hint in CHATBOT_PROVIDER_URL_HINTS"
+                  :key="hint.label"
                   type="button"
-                  class="fr-badge fr-badge--sm fr-badge--info fr-badge--no-icon cursor-pointer"
-                  title="Appliquer l'URL OpenRouter"
-                  @click="setBaseUrl('https://openrouter.ai/api/v1')"
+                  class="fr-badge fr-badge--sm fr-badge--info fr-badge--no-icon config-badge-btn"
+                  :title="hint.title"
+                  @click="setBaseUrl(hint.url)"
                 >
-                  OpenRouter
-                </button>
-                <button
-                  type="button"
-                  class="fr-badge fr-badge--sm fr-badge--info fr-badge--no-icon cursor-pointer"
-                  title="Appliquer l'URL Albert (DINUM)"
-                  @click="setBaseUrl('https://albert.api.etalab.gouv.fr/v1')"
-                >
-                  Albert (DINUM)
-                </button>
-                <button
-                  type="button"
-                  class="fr-badge fr-badge--sm fr-badge--info fr-badge--no-icon cursor-pointer"
-                  title="Appliquer l'URL Mistral AI"
-                  @click="setBaseUrl('https://api.mistral.ai/v1')"
-                >
-                  Mistral AI
+                  {{ hint.label }}
                 </button>
               </div>
             </div>
           </div>
 
-          <!-- Clé d'API -->
           <div class="fr-input-group fr-mb-2w" v-if="form.provider !== 'mock'">
             <label class="fr-label" for="chatbot-api-key">
               Clé d'API
               <span class="fr-hint-text">
-                <template v-if="initialConfig?.has_api_key">
-                  Une clé est active (<strong>{{ initialConfig.api_key_masked }}</strong>). Renseignez ce champ uniquement pour la remplacer.
+                <template v-if="clearApiKeyFlag">
+                  La clé d'API enregistrée sera supprimée lors de l'enregistrement.
                 </template>
-                <template v-else>
-                  Aucune clé enregistrée en base.
+                <template v-else-if="initialConfig?.has_api_key">
+                  Une clé est active (<strong>{{ initialConfig.api_key_masked }}</strong>).
+                  Renseignez ce champ uniquement pour la remplacer.
                 </template>
+                <template v-else>Aucune clé enregistrée en base.</template>
               </span>
             </label>
-            <div class="d-flex" style="gap: 0.5rem">
+            <div class="config-api-key-row">
               <input
                 id="chatbot-api-key"
                 v-model="form.api_key"
@@ -174,30 +169,35 @@
               <button
                 type="button"
                 class="fr-btn fr-btn--secondary fr-btn--sm"
+                :aria-label="showApiKey ? 'Masquer la clé d’API' : 'Afficher la clé d’API'"
+                :aria-pressed="showApiKey"
                 :title="showApiKey ? 'Masquer la clé' : 'Afficher la clé'"
                 @click="showApiKey = !showApiKey"
               >
-                <span :class="showApiKey ? 'fr-icon-eye-off-line' : 'fr-icon-eye-line'" aria-hidden="true"></span>
+                <span
+                  :class="showApiKey ? 'fr-icon-eye-off-line' : 'fr-icon-eye-line'"
+                  aria-hidden="true"
+                ></span>
               </button>
             </div>
-            <div v-if="initialConfig?.has_api_key" class="fr-mt-1w">
+            <div v-if="initialConfig?.has_api_key && !clearApiKeyFlag" class="fr-mt-1w">
               <button
                 type="button"
-                class="fr-btn fr-btn--tertiary-no-outline fr-btn--sm fr-text--xs text-danger"
-                style="padding: 0"
-                @click="triggerClearApiKey"
+                class="fr-btn fr-btn--tertiary-no-outline fr-btn--sm fr-text--xs config-danger-btn"
+                @click="showClearKeyConfirm = true"
               >
-                <span class="fr-icon-delete-line fr-mr-0-5v" aria-hidden="true"></span>
+                <span class="fr-icon-delete-line fr-mr-1v" aria-hidden="true"></span>
                 Effacer la clé d'API enregistrée
               </button>
             </div>
           </div>
 
-          <!-- Timeout -->
           <div class="fr-input-group fr-mb-2w" v-if="form.provider !== 'mock'">
             <label class="fr-label" for="chatbot-timeout">
               Timeout (secondes)
-              <span class="fr-hint-text">Délai d'attente maximum d'une réponse de l'API LLM (défaut : 40s)</span>
+              <span class="fr-hint-text">
+                Délai d'attente maximum d'une réponse de l'API LLM (défaut : 40s)
+              </span>
             </label>
             <input
               id="chatbot-timeout"
@@ -209,11 +209,10 @@
             />
           </div>
 
-          <!-- Bouton Test de Connexion API -->
           <div class="fr-mt-3w" v-if="form.provider !== 'mock'">
             <button
               type="button"
-              class="fr-btn fr-btn--secondary fr-btn--sm w-100 justify-content-center"
+              class="fr-btn fr-btn--secondary fr-btn--sm config-test-btn"
               :disabled="isTestingConnection || isSaving"
               @click="handleTestConnection"
             >
@@ -222,37 +221,38 @@
                 class="fr-mr-1w"
                 aria-hidden="true"
               ></span>
-              {{ isTestingConnection ? 'Test de connexion en cours...' : 'Tester la connexion à l’API' }}
+              {{
+                isTestingConnection
+                  ? 'Test de connexion en cours...'
+                  : 'Tester la connexion à l’API'
+              }}
             </button>
           </div>
 
-          <!-- Feedback du test de connexion -->
           <div v-if="testResult" class="fr-mt-2w">
-            <div
-              v-if="testResult.success"
-              class="fr-alert fr-alert--success fr-alert--sm"
-            >
+            <div v-if="testResult.success" class="fr-alert fr-alert--success fr-alert--sm" role="status">
               <p class="fr-text--xs fr-mb-0">
                 <strong>Connexion réussie !</strong> {{ testResult.message }}
               </p>
-              <p v-if="testResult.sample_reply" class="fr-text--xs fr-mt-1v fr-mb-0 fr-text-mention-grey">
+              <p
+                v-if="testResult.sample_reply"
+                class="fr-text--xs fr-mt-1v fr-mb-0 fr-text-mention--grey"
+              >
                 Réponse du modèle : <em>"{{ testResult.sample_reply }}"</em>
               </p>
             </div>
-            <div
-              v-else
-              class="fr-alert fr-alert--error fr-alert--sm"
-            >
+            <div v-else class="fr-alert fr-alert--error fr-alert--sm" role="alert">
               <p class="fr-text--xs fr-mb-0">
                 <strong>Échec du test :</strong> {{ testResult.error }}
               </p>
             </div>
           </div>
 
-          <!-- Note sur le Mock -->
           <div v-if="form.provider === 'mock'" class="fr-alert fr-alert--info fr-alert--sm fr-mt-2w">
             <p>
-              En mode <strong>Mock</strong>, les réponses sont simulées localement en streaming avec génération de propositions de constatation réalistes, sans consommer de crédit d'API externe.
+              En mode <strong>Mock</strong>, les réponses sont simulées localement en streaming avec
+              génération de propositions de constatation réalistes, sans consommer de crédit d'API
+              externe.
             </p>
           </div>
         </div>
@@ -260,10 +260,13 @@
 
       <!-- Section 2 : Prompt Système -->
       <div class="fr-col-12 fr-col-lg-7 fr-mb-3w">
-        <div class="fr-card fr-p-3w bo-rule-card h-100 d-flex flex-column">
-          <div class="d-flex justify-content-between align-items-center fr-mb-2w">
+        <div class="fr-card fr-p-3w bo-rule-card config-card config-card--column">
+          <div class="config-header-inline fr-mb-2w">
             <h3 class="fr-h4 fr-mb-0">
-              <span class="fr-icon-quote-line fr-mr-1w fr-text-title-blue-france" aria-hidden="true"></span>
+              <span
+                class="fr-icon-quote-line fr-mr-1w fr-text-title--blue-france"
+                aria-hidden="true"
+              ></span>
               Prompt Système
             </h3>
             <button
@@ -276,12 +279,13 @@
             </button>
           </div>
 
-          <p class="fr-text--sm fr-text-mention-grey fr-mb-2w">
-            Consignes directes transmises au LLM à chaque message. Définit le périmètre juridique (Code de l'environnement, Zero-PII, directives opérationnelles maires/agents).
+          <p class="fr-text--sm fr-text-mention--grey fr-mb-2w">
+            Consignes directes transmises au LLM à chaque message. Définit le périmètre juridique
+            (Code de l'environnement, Zero-PII, directives opérationnelles maires/agents).
           </p>
 
-          <div class="fr-input-group flex-grow-1 d-flex flex-column fr-mb-0">
-            <label class="fr-label sr-only" for="chatbot-system-prompt">Prompt Système</label>
+          <div class="fr-input-group config-field-grow fr-mb-0">
+            <label class="fr-label fr-sr-only" for="chatbot-system-prompt">Prompt Système</label>
             <textarea
               id="chatbot-system-prompt"
               v-model="form.system_prompt"
@@ -291,34 +295,54 @@
             ></textarea>
           </div>
 
-          <div class="fr-mt-2w d-flex justify-content-between align-items-center">
-            <span class="fr-text--xs fr-text-mention-grey">
+          <div class="fr-mt-2w config-footer-bar">
+            <span class="fr-text--xs fr-text-mention--grey">
               {{ (form.system_prompt || '').length }} caractères
             </span>
             <span class="fr-badge fr-badge--sm fr-badge--info">
-              RAG & Contexte de session injectés automatiquement
+              RAG &amp; Contexte de session injectés automatiquement
             </span>
           </div>
         </div>
       </div>
     </div>
+
+    <ConfirmModal
+      :opened="showClearKeyConfirm"
+      title="Effacer la clé d’API ?"
+      message="Voulez-vous vraiment effacer la clé d’API configurée en base ? La suppression prendra effet lors de l'enregistrement."
+      confirm-button-label="Oui, effacer"
+      cancel-button-label="Annuler"
+      :is-danger="true"
+      @close="showClearKeyConfirm = false"
+      @confirm="confirmClearApiKey"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, computed, onMounted } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
+import ConfirmModal from '@/components/shared/ConfirmModal.vue'
+import {
+  CHATBOT_PROVIDER_OPTIONS,
+  CHATBOT_PROVIDER_PRESETS,
+  CHATBOT_PROVIDER_URL_HINTS,
+  type ChatbotProviderId,
+} from '@/constants/chatbotProviders'
 import {
   getChatbotConfig,
-  updateChatbotConfig,
   testChatbotConnection,
+  updateChatbotConfig,
   type ChatbotConfigData,
   type ChatbotTestConnectionResponse,
 } from '@/services/api'
+import { extractApiErrorMessage } from '@/utils/apiErrors'
 
 const isLoading = ref(true)
 const isSaving = ref(false)
 const isTestingConnection = ref(false)
 const showApiKey = ref(false)
+const showClearKeyConfirm = ref(false)
 const successMessage = ref('')
 const errorMessage = ref('')
 const clearApiKeyFlag = ref(false)
@@ -327,7 +351,7 @@ const testResult = ref<ChatbotTestConnectionResponse | null>(null)
 const initialConfig = ref<ChatbotConfigData | null>(null)
 
 const form = reactive({
-  provider: 'mock',
+  provider: 'mock' as ChatbotProviderId | string,
   model: '',
   base_url: '',
   api_key: '',
@@ -335,31 +359,12 @@ const form = reactive({
   system_prompt: '',
 })
 
-const suggestedModelPlaceholder = computed(() => {
-  switch (form.provider) {
-    case 'openrouter':
-      return 'ex: deepseek/deepseek-v4-flash-latest ou anthropic/claude-3.5-sonnet'
-    case 'mistral':
-      return 'ex: mistral-large-latest ou mistral-small-latest'
-    case 'albert':
-      return 'ex: mistral-small-3-2-24b-instruct-2506'
-    default:
-      return 'Nom du modèle'
-  }
-})
+const currentPreset = computed(
+  () => CHATBOT_PROVIDER_PRESETS[form.provider as ChatbotProviderId] ?? CHATBOT_PROVIDER_PRESETS.custom
+)
 
-const suggestedBaseUrlPlaceholder = computed(() => {
-  switch (form.provider) {
-    case 'openrouter':
-      return 'https://openrouter.ai/api/v1 (défaut)'
-    case 'mistral':
-      return 'https://api.mistral.ai/v1 (défaut)'
-    case 'albert':
-      return 'https://albert.api.etalab.gouv.fr/v1 (défaut)'
-    default:
-      return 'https://...'
-  }
-})
+const suggestedModelPlaceholder = computed(() => currentPreset.value.modelPlaceholder)
+const suggestedBaseUrlPlaceholder = computed(() => currentPreset.value.baseUrlPlaceholder)
 
 const hasUnsavedChanges = computed(() => {
   if (!initialConfig.value) return false
@@ -368,27 +373,51 @@ const hasUnsavedChanges = computed(() => {
     form.model !== initialConfig.value.model ||
     form.base_url !== (initialConfig.value.base_url || '') ||
     form.timeout !== initialConfig.value.timeout ||
-    form.system_prompt !== initialConfig.value.system_prompt ||
+    form.system_prompt !== (initialConfig.value.system_prompt || '') ||
     Boolean(form.api_key.trim()) ||
     clearApiKeyFlag.value
   )
 })
 
+const syncFormFromConfig = (config: ChatbotConfigData, fallbackToDefaultPrompt = false) => {
+  form.provider = config.provider || 'mock'
+  form.model = config.model || ''
+  form.base_url = config.base_url || ''
+  form.api_key = ''
+  form.timeout = config.timeout || 40
+  form.system_prompt = fallbackToDefaultPrompt
+    ? config.system_prompt || config.default_system_prompt || ''
+    : config.system_prompt || ''
+  clearApiKeyFlag.value = false
+}
+
 const setBaseUrl = (url: string) => {
   form.base_url = url
 }
 
+const KNOWN_PRESET_MODELS = new Set(
+  Object.values(CHATBOT_PROVIDER_PRESETS)
+    .map((p) => p.defaultModel)
+    .filter(Boolean)
+)
+
+const KNOWN_PRESET_URLS = new Set(
+  Object.values(CHATBOT_PROVIDER_PRESETS)
+    .map((p) => p.defaultBaseUrl)
+    .filter(Boolean)
+)
+
 const onProviderChange = () => {
   testResult.value = null
-  if (form.provider === 'openrouter') {
-    if (!form.model) form.model = 'deepseek/deepseek-v4-flash-latest'
-    if (!form.base_url) form.base_url = 'https://openrouter.ai/api/v1'
-  } else if (form.provider === 'mistral') {
-    if (!form.model) form.model = 'mistral-large-latest'
-    if (!form.base_url) form.base_url = 'https://api.mistral.ai/v1'
-  } else if (form.provider === 'albert') {
-    if (!form.model) form.model = 'mistral-small-3-2-24b-instruct-2506'
-    if (!form.base_url) form.base_url = 'https://albert.api.etalab.gouv.fr/v1'
+  const preset = CHATBOT_PROVIDER_PRESETS[form.provider as ChatbotProviderId]
+  if (!preset) return
+
+  if (preset.value === 'openrouter' || preset.value === 'mistral' || preset.value === 'albert') {
+    form.model = preset.defaultModel
+    form.base_url = preset.defaultBaseUrl
+  } else if (preset.value === 'custom') {
+    if (KNOWN_PRESET_MODELS.has(form.model)) form.model = ''
+    if (KNOWN_PRESET_URLS.has(form.base_url)) form.base_url = ''
   }
 }
 
@@ -410,10 +439,10 @@ const handleTestConnection = async () => {
 
     const res = await testChatbotConnection(payload)
     testResult.value = res
-  } catch (err: any) {
+  } catch (err: unknown) {
     testResult.value = {
       success: false,
-      error: err?.message || 'Erreur lors du test de connexion.',
+      error: extractApiErrorMessage(err, 'Erreur lors du test de connexion.'),
     }
   } finally {
     isTestingConnection.value = false
@@ -426,11 +455,10 @@ const restoreDefaultPrompt = () => {
   }
 }
 
-const triggerClearApiKey = () => {
-  if (confirm('Voulez-vous vraiment effacer la clé d’API configurée en base ?')) {
-    form.api_key = ''
-    clearApiKeyFlag.value = true
-  }
+const confirmClearApiKey = () => {
+  form.api_key = ''
+  clearApiKeyFlag.value = true
+  showClearKeyConfirm.value = false
 }
 
 const loadConfig = async () => {
@@ -439,16 +467,12 @@ const loadConfig = async () => {
   try {
     const data = await getChatbotConfig()
     initialConfig.value = data
-    form.provider = data.provider || 'mock'
-    form.model = data.model || ''
-    form.base_url = data.base_url || ''
-    form.api_key = ''
-    form.timeout = data.timeout || 40
-    form.system_prompt = data.system_prompt || data.default_system_prompt || ''
-    clearApiKeyFlag.value = false
-  } catch (err: any) {
-    errorMessage.value =
-      err?.message || 'Erreur lors du chargement de la configuration du Chatbot.'
+    syncFormFromConfig(data, true)
+  } catch (err: unknown) {
+    errorMessage.value = extractApiErrorMessage(
+      err,
+      'Erreur lors du chargement de la configuration du Chatbot.'
+    )
   } finally {
     isLoading.value = false
   }
@@ -456,13 +480,7 @@ const loadConfig = async () => {
 
 const resetChanges = () => {
   if (!initialConfig.value) return
-  form.provider = initialConfig.value.provider || 'mock'
-  form.model = initialConfig.value.model || ''
-  form.base_url = initialConfig.value.base_url || ''
-  form.api_key = ''
-  form.timeout = initialConfig.value.timeout || 40
-  form.system_prompt = initialConfig.value.system_prompt || ''
-  clearApiKeyFlag.value = false
+  syncFormFromConfig(initialConfig.value)
   successMessage.value = ''
   errorMessage.value = ''
 }
@@ -489,12 +507,13 @@ const saveConfig = async () => {
 
     const updated = await updateChatbotConfig(payload)
     initialConfig.value = updated
-    form.api_key = ''
-    clearApiKeyFlag.value = false
+    syncFormFromConfig(updated)
     successMessage.value = 'La configuration du Chatbot a été enregistrée avec succès.'
-  } catch (err: any) {
-    errorMessage.value =
-      err?.message || 'Erreur lors de la sauvegarde de la configuration.'
+  } catch (err: unknown) {
+    errorMessage.value = extractApiErrorMessage(
+      err,
+      'Erreur lors de la sauvegarde de la configuration.'
+    )
   } finally {
     isSaving.value = false
   }
@@ -507,10 +526,12 @@ onMounted(() => {
 
 <style scoped>
 .prompt-textarea {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono',
+    'Courier New', monospace;
   font-size: 0.85rem;
   line-height: 1.5;
   resize: vertical;
+  flex-grow: 1;
 }
 
 .bo-rule-card {
@@ -532,39 +553,58 @@ onMounted(() => {
   flex-shrink: 0;
 }
 
-.d-flex {
-  display: flex;
+.config-loading {
+  text-align: center;
 }
 
-.flex-column {
-  flex-direction: column;
-}
-
-.flex-grow-1 {
-  flex-grow: 1;
-}
-
-.justify-content-between {
-  justify-content: space-between;
-}
-
-.align-items-center {
-  align-items: center;
-}
-
-.h-100 {
+.config-card {
   height: 100%;
 }
 
-.text-danger {
+.config-card--column {
+  display: flex;
+  flex-direction: column;
+}
+
+.config-header-inline,
+.config-footer-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.config-field-grow {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+}
+
+.config-url-hints {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-top: 0.25rem;
+}
+
+.config-badge-btn {
+  cursor: pointer;
+  border: none;
+}
+
+.config-api-key-row {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.config-danger-btn {
   color: var(--text-default-error);
+  padding: 0;
 }
 
-.w-100 {
+.config-test-btn {
   width: 100%;
-}
-
-.justify-content-center {
   justify-content: center;
 }
 </style>

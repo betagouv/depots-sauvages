@@ -21,11 +21,13 @@ vi.mock('../services/api', async () => ({
   getUserInfo: vi.fn().mockResolvedValue({ is_authenticated: false }),
 }))
 
+const RouterLinkStub = { template: '<a><slot /></a>' }
+
 const renderLayout = () =>
   render(DefaultLayout, {
     global: {
       plugins: [createTestingPinia({ stubActions: true })],
-      stubs: { DsfrHeader: true, DsfrFooter: true },
+      stubs: { DsfrHeader: true, DsfrFooter: true, RouterLink: RouterLinkStub },
     },
   })
 
@@ -73,6 +75,7 @@ describe('Gabarit par défaut - lien de connexion', () => {
               '<div><a v-for="link in quickLinks" :key="link.label" :href="link.href">{{ link.label }}</a></div>',
           },
           DsfrFooter: true,
+          RouterLink: RouterLinkStub,
         },
       },
     })
@@ -102,6 +105,7 @@ describe('Gabarit par défaut - en-tête et pied de page', () => {
           DsfrFooter: {
             template: '<footer><slot name="description" /></footer>',
           },
+          RouterLink: RouterLinkStub,
         },
       },
     })
@@ -128,6 +132,7 @@ describe('Gabarit par défaut - affichage conditionnel du chatbot', () => {
             template: '<header><slot name="before-quick-links" /></header>',
           },
           DsfrFooter: true,
+          RouterLink: RouterLinkStub,
         },
       },
     })
@@ -147,6 +152,7 @@ describe('Gabarit par défaut - affichage conditionnel du chatbot', () => {
             template: '<header><slot name="before-quick-links" /></header>',
           },
           DsfrFooter: true,
+          RouterLink: RouterLinkStub,
         },
       },
     })
