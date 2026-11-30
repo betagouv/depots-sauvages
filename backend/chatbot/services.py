@@ -261,15 +261,24 @@ def persist_sse_stream(raw_stream_gen, conversation):
                 if assistant_tool_calls:
                     assistant_entry["tool_calls"] = assistant_tool_calls
 
-                updated_msgs = list(conversation.messages or [])
-                updated_msgs.append(assistant_entry)
-                conversation.messages = updated_msgs
-                if any(
-                    tc.get("toolName") == "propose_constatation_draft"
-                    for tc in assistant_tool_calls
-                ):
-                    conversation.has_draft_proposed = True
-                conversation.save(update_fields=["messages", "has_draft_proposed", "updated_at"])
+                from django.db import transaction
+
+                with transaction.atomic():
+                    locked_conv = (
+                        ChatbotConversation.objects.select_for_update()
+                        .filter(pk=conversation.pk)
+                        .first()
+                    )
+                    target_conv = locked_conv or conversation
+                    updated_msgs = list(target_conv.messages or [])
+                    updated_msgs.append(assistant_entry)
+                    target_conv.messages = updated_msgs
+                    if any(
+                        tc.get("toolName") == "propose_constatation_draft"
+                        for tc in assistant_tool_calls
+                    ):
+                        target_conv.has_draft_proposed = True
+                    target_conv.save(update_fields=["messages", "has_draft_proposed", "updated_at"])
             except Exception as save_err:
                 logger.warning("Failed to persist assistant reply: %s", save_err)
 

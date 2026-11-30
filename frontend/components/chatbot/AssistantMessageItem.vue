@@ -40,8 +40,11 @@
             :class="isCopied ? 'fr-icon-check-line text-success' : 'fr-icon-clipboard-line'"
             aria-hidden="true"
           ></span>
-          <span v-if="isCopied" class="action-btn-label" role="status">Copié</span>
+          <span v-if="isCopied" class="action-btn-label" aria-hidden="true">Copié</span>
         </button>
+        <span class="fr-sr-only" role="status" aria-live="polite">
+          {{ isCopied ? 'Réponse copiée dans le presse-papiers' : '' }}
+        </span>
 
         <button
           type="button"
@@ -106,12 +109,24 @@
         >
           <AssistantDraftCard
             v-if="toolCall.toolName === 'propose_constatation_draft'"
-            :draft-input="toolCall.input"
+            :draft-input="getEffectiveDraftInput(toolCall)"
             :is-applying-draft="isApplyingDraft"
             :is-applied="Boolean(appliedDraftsMap[toolCall.toolCallId || toolCall.id])"
             :is-on-constatation-form="isOnConstatationForm"
-            @open-volume-modal="emit('open-volume-for-draft', toolCall.input)"
-            @apply-draft="emit('apply-draft', toolCall.input, toolCall.toolCallId || toolCall.id)"
+            @open-volume-modal="
+              emit(
+                'open-volume-for-draft',
+                getEffectiveDraftInput(toolCall),
+                toolCall.toolCallId || toolCall.id
+              )
+            "
+            @apply-draft="
+              emit(
+                'apply-draft',
+                getEffectiveDraftInput(toolCall),
+                toolCall.toolCallId || toolCall.id
+              )
+            "
           />
         </div>
       </template>
@@ -135,6 +150,7 @@ const props = defineProps<{
   dynamicFollowUps: string[]
   isApplyingDraft: boolean
   appliedDraftsMap: Record<string, boolean>
+  draftVolumeOverrides?: Record<string, number>
   isOnConstatationForm: boolean
 }>()
 
@@ -143,7 +159,7 @@ const emit = defineEmits<{
   (e: 'feedback', messageId: string, type: 'up' | 'down'): void
   (e: 'open-volume-for-chat'): void
   (e: 'select-followup', chip: string): void
-  (e: 'open-volume-for-draft', draftInput: any): void
+  (e: 'open-volume-for-draft', draftInput: any, toolCallId?: string): void
   (e: 'apply-draft', draftInput: any, toolCallId?: string): void
 }>()
 
@@ -151,6 +167,15 @@ const router = useRouter()
 
 const messageText = computed(() => getMessageText(props.message))
 const toolCalls = computed(() => getToolCalls(props.message))
+
+const getEffectiveDraftInput = (toolCall: any) => {
+  const id = toolCall.toolCallId || toolCall.id
+  const override = id ? props.draftVolumeOverrides?.[id] : undefined
+  if (typeof override === 'number' && toolCall.input && typeof toolCall.input === 'object') {
+    return { ...toolCall.input, volumeM3: override }
+  }
+  return toolCall.input
+}
 
 // Memoized per message so streaming updates only re-parse the active message.
 const renderedMarkdown = computed(() =>

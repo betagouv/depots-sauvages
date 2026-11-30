@@ -43,6 +43,7 @@
             :dynamic-follow-ups="dynamicFollowUps"
             :is-applying-draft="isApplyingDraft"
             :applied-drafts-map="appliedDraftsMap"
+            :draft-volume-overrides="draftVolumeOverrides"
             :is-on-constatation-form="isOnConstatationForm"
             @copy="copyMessageContent"
             @feedback="toggleFeedback"
@@ -167,6 +168,7 @@ const {
   isOnConstatationForm,
   isApplyingDraft,
   appliedDraftsMap,
+  draftVolumeOverrides,
   isVolumeModalOpen,
   currentVolumeForModal,
   openVolumeModalForChat,
@@ -285,8 +287,7 @@ watch(
   () => [messages.value, status.value],
   () => {
     scrollToBottom(false)
-  },
-  { deep: true }
+  }
 )
 
 watch(

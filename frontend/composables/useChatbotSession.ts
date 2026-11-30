@@ -279,6 +279,7 @@ export function useChatbotSession() {
   })
 
   let isHydratingSession = false
+  const feedbackRequestSeq = new Map<string, number>()
 
   watch(userKey, (nextKey, prevKey) => {
     if (nextKey === prevKey) return
@@ -287,6 +288,9 @@ export function useChatbotSession() {
       stop()
       clearError()
       lastHttpStatus.value = null
+      inputMessage.value = ''
+      copiedMessageId.value = null
+      feedbackRequestSeq.clear()
       if (!nextKey) {
         messages.value = []
         feedbackMap.value = {}
@@ -312,7 +316,7 @@ export function useChatbotSession() {
         safeRemoveItem(key)
       }
     },
-    { deep: true }
+    { flush: 'sync' }
   )
 
   const clearChat = (onClearDrafts?: () => void) => {
@@ -359,8 +363,13 @@ export function useChatbotSession() {
   }
 
   const toggleFeedback = async (messageId: string, type: 'up' | 'down') => {
+    const activeConvId = conversationId.value
+    if (!activeConvId) return
+
     const previousValue = feedbackMap.value[messageId]
     const nextVal = previousValue === type ? '' : type
+    const reqToken = (feedbackRequestSeq.get(messageId) ?? 0) + 1
+    feedbackRequestSeq.set(messageId, reqToken)
 
     const updatedMap = { ...feedbackMap.value }
     if (!nextVal) {
@@ -373,12 +382,18 @@ export function useChatbotSession() {
 
     try {
       await sendChatbotFeedback({
-        conversationId: conversationId.value,
+        conversationId: activeConvId,
         messageId,
         feedback: nextVal,
       })
     } catch (e) {
       console.warn('Could not record feedback to server:', e)
+      if (
+        conversationId.value !== activeConvId ||
+        feedbackRequestSeq.get(messageId) !== reqToken
+      ) {
+        return
+      }
       const rollbackMap = { ...feedbackMap.value }
       if (previousValue) {
         rollbackMap[messageId] = previousValue

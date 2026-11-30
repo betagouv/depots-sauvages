@@ -16,13 +16,14 @@ export function renderSafeMarkdown(content?: string | null): string {
   if (!content || typeof content !== 'string') return ''
 
   const rawHtml = marked.parse(content, { breaks: true, gfm: true }) as string
-  const htmlWithCleanLinks = cleanHtmlLinks(rawHtml)
-
-  return DOMPurify.sanitize(htmlWithCleanLinks, {
+  const sanitized = DOMPurify.sanitize(rawHtml, {
     ADD_ATTR: ['target'],
     ALLOW_DATA_ATTR: false,
     ALLOW_ARIA_ATTR: false,
+    FORBID_TAGS: ['img', 'form', 'input', 'textarea', 'select', 'button', 'style', 'svg', 'math'],
   })
+
+  return cleanHtmlLinks(sanitized)
 }
 
 /**

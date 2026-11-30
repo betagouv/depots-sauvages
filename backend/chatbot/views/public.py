@@ -63,8 +63,14 @@ class ChatbotChatView(ChatbotAuthMixin, APIView):
         data = serializer.validated_data
         messages = data["messages"]
 
-        # Guardrail: reject oversized user messages before calling the LLM
-        if len(get_last_user_message_text(messages)) > MAX_USER_MESSAGE_CHARS:
+        # Guardrail: require a non-empty user message and reject oversized ones before calling the LLM
+        last_user_text = get_last_user_message_text(messages).strip()
+        if not last_user_text:
+            return Response(
+                {"detail": "Votre message ne peut pas être vide."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if len(last_user_text) > MAX_USER_MESSAGE_CHARS:
             return Response(
                 {
                     "detail": (

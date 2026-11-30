@@ -106,30 +106,41 @@ def _summarize_procedure(proc):
     }
 
 
+def _clean_single_line(value, max_len=120) -> str:
+    text = " ".join(str(value).splitlines()).strip()
+    return scrub_pii(text)[:max_len]
+
+
 def _sanitize_form_context(form_context):
     if not isinstance(form_context, dict) or not form_context:
         return None
 
+    import math
+
     safe_form_data = {}
     if commune := form_context.get("commune"):
-        safe_form_data["commune"] = str(commune).strip()
+        safe_form_data["commune"] = _clean_single_line(commune, max_len=120)
     if localisation := form_context.get("localisationDepot"):
-        safe_form_data["localisationDepot"] = scrub_pii(str(localisation).strip())
+        safe_form_data["localisationDepot"] = _clean_single_line(localisation, max_len=160)
     if form_context.get("volumeM3") is not None:
         try:
-            safe_form_data["volumeM3"] = float(form_context["volumeM3"])
+            vol = float(form_context["volumeM3"])
+            if math.isfinite(vol) and 0 <= vol <= 10000:
+                safe_form_data["volumeM3"] = vol
         except (ValueError, TypeError):
             pass
     elif volume_depot := form_context.get("volumeDepot"):
-        safe_form_data["volumeDepot"] = str(volume_depot)
+        safe_form_data["volumeDepot"] = _clean_single_line(volume_depot, max_len=80)
     if isinstance(types := form_context.get("typesDepot"), list):
-        safe_form_data["typesDepot"] = [str(t) for t in types if t]
+        safe_form_data["typesDepot"] = [_clean_single_line(t, max_len=80) for t in types[:20] if t]
     if isinstance(terrain := form_context.get("natureTerrain"), list):
-        safe_form_data["natureTerrain"] = [str(t) for t in terrain if t]
+        safe_form_data["natureTerrain"] = [
+            _clean_single_line(t, max_len=80) for t in terrain[:10] if t
+        ]
     if isinstance(form_context.get("auteurIdentifie"), bool):
         safe_form_data["auteurIdentifie"] = form_context["auteurIdentifie"]
     if precisions := form_context.get("precisionsDepot"):
-        safe_form_data["precisionsDepot"] = scrub_pii(str(precisions).strip())
+        safe_form_data["precisionsDepot"] = _clean_single_line(precisions, max_len=500)
 
     return safe_form_data
 

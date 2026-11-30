@@ -633,47 +633,68 @@ class OpenAICompatibleAIAdapter(BaseAIAdapter):
         accumulated_tool_call: Optional[Dict[str, Any]] = None
         accumulated_text_chunks: List[str] = []
 
-        for line in resp.iter_lines():
-            if not line:
-                continue
-            decoded_line = line.decode("utf-8")
-            if not decoded_line.startswith("data: "):
-                continue
-            data_str = decoded_line[6:].strip()
-            if data_str == "[DONE]":
-                break
-
-            try:
-                chunk = json.loads(data_str)
-                choices = chunk.get("choices") or []
-                if not choices:
+        try:
+            for line in resp.iter_lines():
+                if not line:
                     continue
-                delta = choices[0].get("delta", {})
+                decoded_line = line.decode("utf-8", errors="replace")
+                if not decoded_line.startswith("data: "):
+                    continue
+                data_str = decoded_line[6:].strip()
+                if data_str == "[DONE]":
+                    break
 
-                if content_delta := delta.get("content"):
-                    # Preventive filtering of residual vLLM / DeepSeek tool-call tags
-                    if "</｜DSML｜" in content_delta or "<｜DSML｜" in content_delta:
+                try:
+                    chunk = json.loads(data_str)
+                    choices = chunk.get("choices") or []
+                    if not choices:
                         continue
-                    accumulated_text_chunks.append(content_delta)
-                    yield sse_event({"type": "text-delta", "id": text_id, "delta": content_delta})
+                    delta = choices[0].get("delta", {})
 
-                if tool_calls := delta.get("tool_calls"):
-                    for tc in tool_calls:
-                        if accumulated_tool_call is None:
-                            accumulated_tool_call = {
-                                "id": tc.get("id") or f"call_{uuid.uuid4().hex[:8]}",
-                                "name": tc.get("function", {}).get("name", ""),
-                                "arguments": tc.get("function", {}).get("arguments", ""),
-                            }
-                        elif fn := tc.get("function"):
-                            if fn_name := fn.get("name"):
-                                accumulated_tool_call["name"] = fn_name
-                            if args_chunk := fn.get("arguments"):
-                                accumulated_tool_call["arguments"] += args_chunk
+                    if content_delta := delta.get("content"):
+                        # Preventive filtering of residual vLLM / DeepSeek tool-call tags
+                        if "</｜DSML｜" in content_delta or "<｜DSML｜" in content_delta:
+                            continue
+                        accumulated_text_chunks.append(content_delta)
+                        yield sse_event(
+                            {"type": "text-delta", "id": text_id, "delta": content_delta}
+                        )
 
-            except Exception as e:
-                logger.warning("Error decoding LLM chunk: %s", e)
-                continue
+                    if tool_calls := delta.get("tool_calls"):
+                        for tc in tool_calls:
+                            if accumulated_tool_call is None:
+                                accumulated_tool_call = {
+                                    "id": tc.get("id") or f"call_{uuid.uuid4().hex[:8]}",
+                                    "name": tc.get("function", {}).get("name", ""),
+                                    "arguments": tc.get("function", {}).get("arguments", ""),
+                                }
+                            elif fn := tc.get("function"):
+                                if fn_name := fn.get("name"):
+                                    accumulated_tool_call["name"] = fn_name
+                                if args_chunk := fn.get("arguments"):
+                                    accumulated_tool_call["arguments"] += args_chunk
+
+                except Exception as e:
+                    logger.warning("Error decoding LLM chunk: %s", e)
+                    continue
+        except requests.exceptions.Timeout:
+            logger.warning("LLM stream timed out mid-response")
+            yield sse_event(
+                {
+                    "type": "error",
+                    "errorText": "Le service d'intelligence artificielle a mis trop de temps à répondre.",
+                }
+            )
+            return
+        except requests.exceptions.RequestException as e:
+            logger.warning("LLM stream interrupted: %s", e)
+            yield sse_event(
+                {
+                    "type": "error",
+                    "errorText": "La connexion avec le service d'intelligence artificielle a été interrompue.",
+                }
+            )
+            return
 
         if (
             accumulated_tool_call

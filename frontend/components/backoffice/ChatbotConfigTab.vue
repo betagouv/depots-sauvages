@@ -165,11 +165,12 @@
                 class="fr-input"
                 placeholder="Nouvelle clé d'API (laisser vide pour ne pas modifier)"
                 autocomplete="off"
+                @input="onApiKeyInput"
               />
               <button
                 type="button"
                 class="fr-btn fr-btn--secondary fr-btn--sm"
-                :aria-label="showApiKey ? 'Masquer la clé d’API' : 'Afficher la clé d’API'"
+                aria-label="Afficher la clé d’API"
                 :aria-pressed="showApiKey"
                 :title="showApiKey ? 'Masquer la clé' : 'Afficher la clé'"
                 @click="showApiKey = !showApiKey"
@@ -190,13 +191,22 @@
                 Effacer la clé d'API enregistrée
               </button>
             </div>
+            <div v-else-if="clearApiKeyFlag" class="fr-mt-1w">
+              <button
+                type="button"
+                class="fr-btn fr-btn--tertiary-no-outline fr-btn--sm fr-text--xs"
+                @click="clearApiKeyFlag = false"
+              >
+                Annuler la suppression de la clé
+              </button>
+            </div>
           </div>
 
           <div class="fr-input-group fr-mb-2w" v-if="form.provider !== 'mock'">
             <label class="fr-label" for="chatbot-timeout">
               Timeout (secondes)
               <span class="fr-hint-text">
-                Délai d'attente maximum d'une réponse de l'API LLM (défaut : 40s)
+                Délai d'attente maximum d'une réponse de l'API LLM (5 à 25 secondes, défaut : 25s)
               </span>
             </label>
             <input
@@ -204,7 +214,7 @@
               v-model.number="form.timeout"
               type="number"
               min="5"
-              max="300"
+              max="25"
               class="fr-input"
             />
           </div>
@@ -350,12 +360,24 @@ const testResult = ref<ChatbotTestConnectionResponse | null>(null)
 
 const initialConfig = ref<ChatbotConfigData | null>(null)
 
+const MIN_TIMEOUT = 5
+const MAX_TIMEOUT = 25
+const DEFAULT_TIMEOUT = 25
+
+const normalizeTimeout = (value: unknown): number => {
+  const num = Number(value)
+  if (!Number.isFinite(num) || value === '' || value === null || value === undefined) {
+    return DEFAULT_TIMEOUT
+  }
+  return Math.min(MAX_TIMEOUT, Math.max(MIN_TIMEOUT, Math.round(num)))
+}
+
 const form = reactive({
   provider: 'mock' as ChatbotProviderId | string,
   model: '',
   base_url: '',
   api_key: '',
-  timeout: 40,
+  timeout: DEFAULT_TIMEOUT,
   system_prompt: '',
 })
 
@@ -366,14 +388,19 @@ const currentPreset = computed(
 const suggestedModelPlaceholder = computed(() => currentPreset.value.modelPlaceholder)
 const suggestedBaseUrlPlaceholder = computed(() => currentPreset.value.baseUrlPlaceholder)
 
+const initialEffectivePrompt = computed(() => {
+  if (!initialConfig.value) return ''
+  return initialConfig.value.system_prompt || initialConfig.value.default_system_prompt || ''
+})
+
 const hasUnsavedChanges = computed(() => {
   if (!initialConfig.value) return false
   return (
     form.provider !== initialConfig.value.provider ||
-    form.model !== initialConfig.value.model ||
+    form.model !== (initialConfig.value.model || '') ||
     form.base_url !== (initialConfig.value.base_url || '') ||
-    form.timeout !== initialConfig.value.timeout ||
-    form.system_prompt !== (initialConfig.value.system_prompt || '') ||
+    normalizeTimeout(form.timeout) !== normalizeTimeout(initialConfig.value.timeout) ||
+    form.system_prompt !== initialEffectivePrompt.value ||
     Boolean(form.api_key.trim()) ||
     clearApiKeyFlag.value
   )
@@ -384,11 +411,18 @@ const syncFormFromConfig = (config: ChatbotConfigData, fallbackToDefaultPrompt =
   form.model = config.model || ''
   form.base_url = config.base_url || ''
   form.api_key = ''
-  form.timeout = config.timeout || 40
+  form.timeout = normalizeTimeout(config.timeout)
   form.system_prompt = fallbackToDefaultPrompt
     ? config.system_prompt || config.default_system_prompt || ''
-    : config.system_prompt || ''
+    : config.system_prompt || config.default_system_prompt || ''
   clearApiKeyFlag.value = false
+  showApiKey.value = false
+}
+
+const onApiKeyInput = () => {
+  if (form.api_key.trim() && clearApiKeyFlag.value) {
+    clearApiKeyFlag.value = false
+  }
 }
 
 const setBaseUrl = (url: string) => {
@@ -431,10 +465,16 @@ const handleTestConnection = async () => {
       provider: form.provider,
       model: form.model.trim(),
       base_url: form.base_url.trim(),
-      timeout: form.timeout,
+      timeout: normalizeTimeout(form.timeout),
     }
     if (form.api_key.trim()) {
       payload.api_key = form.api_key.trim()
+    } else if (clearApiKeyFlag.value) {
+      testResult.value = {
+        success: false,
+        error: 'La clé API enregistrée est marquée pour suppression. Saisissez une nouvelle clé ou annulez la suppression avant de tester.',
+      }
+      return
     }
 
     const res = await testChatbotConnection(payload)
@@ -495,14 +535,14 @@ const saveConfig = async () => {
       provider: form.provider,
       model: form.model.trim(),
       base_url: form.base_url.trim(),
-      timeout: form.timeout,
+      timeout: normalizeTimeout(form.timeout),
       system_prompt: form.system_prompt,
     }
 
-    if (clearApiKeyFlag.value) {
-      payload.clear_api_key = true
-    } else if (form.api_key.trim()) {
+    if (form.api_key.trim()) {
       payload.api_key = form.api_key.trim()
+    } else if (clearApiKeyFlag.value) {
+      payload.clear_api_key = true
     }
 
     const updated = await updateChatbotConfig(payload)

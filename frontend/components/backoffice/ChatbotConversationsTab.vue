@@ -335,7 +335,12 @@ const detailModalActions = computed(() => [
   },
 ])
 
+let latestFetchId = 0
+let latestDetailId = 0
+const isDeleting = ref(false)
+
 const fetchConversations = async () => {
+  const requestId = ++latestFetchId
   isLoading.value = true
   errorMessage.value = ''
   try {
@@ -346,8 +351,20 @@ const fetchConversations = async () => {
       has_draft: filters.hasDraft || undefined,
       feedback: filters.feedback || undefined,
     })
-    conversations.value = res.results || []
-    totalCount.value = res.count || 0
+    if (requestId !== latestFetchId) return
+
+    const results = res.results || []
+    const count = res.count || 0
+    totalCount.value = count
+
+    if (results.length === 0 && page.value > 1 && count > 0) {
+      const clampedPage = Math.max(1, Math.min(page.value - 1, Math.ceil(count / pageSize.value)))
+      page.value = clampedPage
+      await fetchConversations()
+      return
+    }
+
+    conversations.value = results
     if (res.stats) {
       stats.total_conversations = res.stats.total_conversations || 0
       stats.drafts_count = res.stats.drafts_count || 0
@@ -355,13 +372,16 @@ const fetchConversations = async () => {
       stats.negative_count = res.stats.negative_count || 0
     }
   } catch (err: unknown) {
+    if (requestId !== latestFetchId) return
     console.error('Error fetching chatbot conversations:', err)
     errorMessage.value = extractApiErrorMessage(
       err,
       'Impossible de charger les conversations du Chatbot.'
     )
   } finally {
-    isLoading.value = false
+    if (requestId === latestFetchId) {
+      isLoading.value = false
+    }
   }
 }
 
@@ -386,11 +406,14 @@ const changePage = (newPage: number) => {
 }
 
 const openDetail = async (id: string) => {
+  const detailReqId = ++latestDetailId
   errorMessage.value = ''
   try {
     const detail = await getChatbotConversationDetail(id)
+    if (detailReqId !== latestDetailId) return
     selectedConversation.value = detail
   } catch (err: unknown) {
+    if (detailReqId !== latestDetailId) return
     console.error('Error fetching conversation detail:', err)
     errorMessage.value = extractApiErrorMessage(
       err,
@@ -405,22 +428,26 @@ const requestDelete = (id: string) => {
 
 const executeDelete = async () => {
   const id = conversationToDelete.value
-  conversationToDelete.value = null
-  if (!id) return
+  if (!id || isDeleting.value) return
 
+  isDeleting.value = true
   errorMessage.value = ''
   try {
     await deleteChatbotConversation(id)
+    conversationToDelete.value = null
     if (selectedConversation.value?.id === id) {
       selectedConversation.value = null
     }
     await fetchConversations()
   } catch (err: unknown) {
     console.error('Error deleting conversation:', err)
+    conversationToDelete.value = null
     errorMessage.value = extractApiErrorMessage(
       err,
       'Erreur lors de la suppression de la conversation.'
     )
+  } finally {
+    isDeleting.value = false
   }
 }
 

@@ -18,23 +18,34 @@ class ChatbotStatusResponseSerializer(serializers.Serializer):
 
 class ChatbotChatContextSerializer(serializers.Serializer):
     conversationId = serializers.CharField(
-        required=False, allow_blank=True, allow_null=True, default=""
+        required=False, allow_blank=True, allow_null=True, default="", max_length=128
     )
     currentPath = serializers.CharField(
-        required=False, allow_blank=True, allow_null=True, default=""
+        required=False, allow_blank=True, allow_null=True, default="", max_length=255
     )
     formContext = serializers.DictField(required=False, allow_null=True, default=None)
+
+    def validate_currentPath(self, value):
+        if not value:
+            return ""
+        cleaned = value.strip().splitlines()[0].split("?")[0].strip()
+        if not cleaned.startswith("/") or cleaned.startswith("//"):
+            return ""
+        return cleaned[:255]
 
 
 class ChatbotChatRequestSerializer(serializers.Serializer):
     messages = serializers.ListField(
         child=serializers.DictField(),
         allow_empty=False,
+        max_length=50,
     )
     conversationId = serializers.CharField(
-        required=False, allow_blank=True, allow_null=True, default=""
+        required=False, allow_blank=True, allow_null=True, default="", max_length=128
     )
-    id = serializers.CharField(required=False, allow_blank=True, allow_null=True, default="")
+    id = serializers.CharField(
+        required=False, allow_blank=True, allow_null=True, default="", max_length=128
+    )
     context = ChatbotChatContextSerializer(required=False, allow_null=True, default=None)
 
 

@@ -1,5 +1,11 @@
 <template>
-  <DsfrModal :opened="opened" :title="title" :actions="modalActions" @close="emit('close')">
+  <DsfrModal
+    :opened="opened"
+    :title="title"
+    :is-alert="isDanger"
+    :actions="modalActions"
+    @close="emit('close')"
+  >
     <div class="fr-p-1w">
       <p class="fr-text" v-html="message"></p>
     </div>

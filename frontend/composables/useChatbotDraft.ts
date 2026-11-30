@@ -256,8 +256,10 @@ export function useChatbotDraft() {
 
   const isApplyingDraft = ref(false)
   const appliedDraftsMap = ref<Record<string, boolean>>({})
+  const draftVolumeOverrides = ref<Record<string, number>>({})
   const isVolumeModalOpen = ref(false)
   const volumeModalDraftTarget = ref<Record<string, any> | null>(null)
+  const volumeModalDraftToolCallId = ref<string | null>(null)
 
   const isOnConstatationForm = computed(() => {
     const p = route.path
@@ -265,6 +267,12 @@ export function useChatbotDraft() {
   })
 
   const currentVolumeForModal = computed<number | null>(() => {
+    if (
+      volumeModalDraftToolCallId.value &&
+      typeof draftVolumeOverrides.value[volumeModalDraftToolCallId.value] === 'number'
+    ) {
+      return draftVolumeOverrides.value[volumeModalDraftToolCallId.value]
+    }
     if (
       volumeModalDraftTarget.value &&
       typeof volumeModalDraftTarget.value.volumeM3 === 'number'
@@ -276,16 +284,20 @@ export function useChatbotDraft() {
 
   const openVolumeModalForChat = () => {
     volumeModalDraftTarget.value = null
+    volumeModalDraftToolCallId.value = null
     isVolumeModalOpen.value = true
   }
 
-  const openVolumeModalForDraft = (draftInput: Record<string, any>) => {
+  const openVolumeModalForDraft = (draftInput: Record<string, any>, toolCallId?: string) => {
     volumeModalDraftTarget.value = draftInput
+    volumeModalDraftToolCallId.value = toolCallId ?? null
     isVolumeModalOpen.value = true
   }
 
   const closeVolumeModal = () => {
     isVolumeModalOpen.value = false
+    volumeModalDraftTarget.value = null
+    volumeModalDraftToolCallId.value = null
   }
 
   const onVolumeSelectedFromModal = (
@@ -293,9 +305,18 @@ export function useChatbotDraft() {
     label: string,
     onChatVolumeSelected?: (message: string) => void
   ) => {
-    if (volumeModalDraftTarget.value) {
-      volumeModalDraftTarget.value.volumeM3 = val
+    if (volumeModalDraftTarget.value || volumeModalDraftToolCallId.value) {
+      if (volumeModalDraftToolCallId.value) {
+        draftVolumeOverrides.value = {
+          ...draftVolumeOverrides.value,
+          [volumeModalDraftToolCallId.value]: val,
+        }
+      }
+      if (volumeModalDraftTarget.value) {
+        volumeModalDraftTarget.value.volumeM3 = val
+      }
       volumeModalDraftTarget.value = null
+      volumeModalDraftToolCallId.value = null
     } else {
       onChatVolumeSelected?.(`Le volume estimé du dépôt est d'environ ${val} m³ (${label}).`)
     }
@@ -304,6 +325,7 @@ export function useChatbotDraft() {
 
   const resetAppliedDrafts = () => {
     appliedDraftsMap.value = {}
+    draftVolumeOverrides.value = {}
   }
 
   const applyDraftAndRedirect = async (
@@ -369,6 +391,7 @@ export function useChatbotDraft() {
     isOnConstatationForm,
     isApplyingDraft,
     appliedDraftsMap,
+    draftVolumeOverrides,
     isVolumeModalOpen,
     currentVolumeForModal,
     openVolumeModalForChat,

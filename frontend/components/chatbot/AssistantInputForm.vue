@@ -104,11 +104,11 @@ const handleKeydown = (event: KeyboardEvent) => {
     !event.altKey &&
     !event.metaKey
   ) {
-    event.preventDefault()
     // Block IME confirmation keystrokes (including Safari WebKit keyCode 229 ordering quirk)
     if (event.isComposing || event.keyCode === 229) {
       return
     }
+    event.preventDefault()
     if (!props.isBusy && props.modelValue.trim()) {
       emit('submit')
     }

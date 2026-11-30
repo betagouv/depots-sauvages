@@ -152,9 +152,15 @@ class KnowledgeRetriever:
         no_accents = "".join(c for c in nfkd if not unicodedata.combining(c))
         return re.sub(r"[^\w\s]", " ", no_accents.lower())
 
+    SHORT_DOMAIN_TOKENS = frozenset({"ar", "pv", "m3"})
+
     def _tokenize(self, text):
         cleaned = self._normalize(text)
-        return [t for t in cleaned.split() if len(t) > 2 and t not in STOPWORDS]
+        return [
+            t
+            for t in cleaned.split()
+            if (len(t) > 2 or t in self.SHORT_DOMAIN_TOKENS) and t not in STOPWORDS
+        ]
 
     def _add_document(self, title: str, slug: str, url: str, source: str, content: str):
         self.documents.append(

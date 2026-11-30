@@ -60,7 +60,7 @@ describe('ChatbotConfigTab.vue', () => {
     expect(toggleKeyBtn.exists()).toBe(true)
     expect(toggleKeyBtn.attributes('aria-pressed')).toBe('false')
     await toggleKeyBtn.trigger('click')
-    expect(toggleKeyBtn.attributes('aria-label')).toBe('Masquer la clé d’API')
+    expect(toggleKeyBtn.attributes('aria-label')).toBe('Afficher la clé d’API')
     expect(toggleKeyBtn.attributes('aria-pressed')).toBe('true')
   })
 
@@ -227,11 +227,11 @@ describe('ChatbotConfigTab.vue', () => {
       provider: 'openrouter',
       model: 'deepseek/deepseek-chat',
       base_url: 'https://openrouter.ai/api/v1',
-      timeout: 40,
+      timeout: 25,
       system_prompt: 'Prompt',
     })
     vi.mocked(api.updateChatbotConfig).mockRejectedValue({
-      timeout: ['La valeur doit être comprise entre 5 et 300.'],
+      timeout: ['Le timeout ne peut pas dépasser 25 secondes.'],
     })
 
     const wrapper = mount(ChatbotConfigTab, {
@@ -241,14 +241,14 @@ describe('ChatbotConfigTab.vue', () => {
       expect(wrapper.find('#chatbot-timeout').exists()).toBe(true)
     })
 
-    await wrapper.find('#chatbot-timeout').setValue(999)
+    await wrapper.find('#chatbot-timeout').setValue(15)
     const saveBtn = wrapper.findAll('button').find((b) => b.text().includes('Enregistrer'))
     await saveBtn!.trigger('click')
 
     await vi.waitFor(() => {
       const alert = wrapper.find('[role="alert"]')
       expect(alert.exists()).toBe(true)
-      expect(alert.text()).toContain('La valeur doit être comprise entre 5 et 300.')
+      expect(alert.text()).toContain('Le timeout ne peut pas dépasser 25 secondes.')
     })
   })
 
