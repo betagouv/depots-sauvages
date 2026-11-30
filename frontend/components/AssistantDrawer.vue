@@ -333,6 +333,7 @@ import DOMPurify from 'dompurify'
 import { API_URL, getCSRFToken, sendChatbotFeedback } from '../services/api'
 import { useConstatationStore } from '../stores/constatation'
 import { useUserStore } from '../stores/user'
+import { computeDynamicFollowUps } from '../utils/chatbotFollowUps'
 import LoginInvitation from './shared/LoginInvitation.vue'
 import VolumeGuideModal from './shared/VolumeGuideModal.vue'
 
@@ -539,92 +540,12 @@ const dynamicFollowUps = computed<string[]>(() => {
   // Avoid cluttering with follow-up suggestions if a draft action tool is already available
   if (getToolCalls(lastAssistant).length > 0) return []
 
-  const lastUser = [...messages.value].reverse().find((m) => m.role === 'user')
-  const userText = lastUser ? getMessageText(lastUser).toLowerCase() : ''
-  const assistantText = getMessageText(lastAssistant).toLowerCase()
-  const combined = `${userText} ${assistantText}`
-
-  // Collect normalized past user messages to avoid suggesting already-asked questions
-  const askedQuestions = new Set(
-    messages.value
-      .filter((m) => m.role === 'user')
-      .map((m) => getMessageText(m).trim().toLowerCase())
+  return computeDynamicFollowUps(
+    messages.value.map((m) => ({
+      role: m.role,
+      text: getMessageText(m),
+    }))
   )
-
-  const pickFresh = (candidates: string[]) =>
-    candidates.filter((q) => !askedQuestions.has(q.trim().toLowerCase())).slice(0, 2)
-
-  // Priority topic detection: specific contexts first, generic identification last
-  if (
-    combined.includes('véhicule') ||
-    combined.includes('vhu') ||
-    combined.includes('épave') ||
-    combined.includes('carcasse') ||
-    combined.includes('plaque') ||
-    combined.includes('immatriculation') ||
-    combined.includes('caméra') ||
-    combined.includes('piège')
-  ) {
-    return pickFresh([
-      'Comment obtenir l’identité du titulaire d’une plaque d’immatriculation ?',
-      'Des photos prises avec mon téléphone suffisent-elles ?',
-      'Comment appliquer le coefficient ×2 pour déchet dangereux ?',
-    ])
-  }
-  if (combined.includes('artisan') || combined.includes('commanditaire') || combined.includes('mégot')) {
-    return pickFresh([
-      'Des photos prises avec mon téléphone suffisent-elles ?',
-      'Quelles preuves joindre au rapport de constatation ?',
-      'Comment se déroule le délai contradictoire de 10 jours ?',
-    ])
-  }
-  if (combined.includes('propriété privée') || combined.includes('terrain privé')) {
-    return pickFresh([
-      'Le maire peut-il agir sur un terrain privé ?',
-      'Faut-il mettre en demeure le propriétaire du terrain ?',
-    ])
-  }
-  if (combined.includes('amende') || combined.includes('astreinte') || combined.includes('15 000')) {
-    return pickFresh([
-      'Comment notifier l’amende au contrevenant ?',
-      'Quelle est la formule de calcul de l’amende ?',
-    ])
-  }
-  if (combined.includes('mise en demeure') || combined.includes('contradictoire') || combined.includes('délai')) {
-    return pickFresh([
-      'Que faire si le contrevenant ne répond pas après 10 jours ?',
-      'Mon courrier est revenu en pli non réclamé : que faire ?',
-    ])
-  }
-  if (
-    combined.includes('habilit') ||
-    combined.includes('délibération') ||
-    combined.includes('préparer') ||
-    combined.includes('commissionnement')
-  ) {
-    return pickFresh([
-      'Qui signe le rapport et la lettre d’information ?',
-      'Y a-t-il une différence entre zone Police nationale et Gendarmerie ?',
-      'Comment identifier l’auteur d’un dépôt sauvage ?',
-    ])
-  }
-  if (
-    combined.includes('témoignage') ||
-    combined.includes('identifier') ||
-    combined.includes('fouille') ||
-    combined.includes('indice')
-  ) {
-    return pickFresh([
-      'Des photos prises avec mon téléphone suffisent-elles ?',
-      'Quelles preuves joindre au rapport de constatation ?',
-      'Mon cas est-il éligible à la procédure administrative ?',
-    ])
-  }
-
-  return pickFresh([
-    'Comment identifier l’auteur d’un dépôt sauvage ?',
-    'Qui est habilité à constater et signer le rapport ?',
-  ])
 })
 
 // Adaptive welcome message based on user profile and current page
