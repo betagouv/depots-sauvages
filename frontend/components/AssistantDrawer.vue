@@ -306,7 +306,7 @@
           </div>
           <div class="legal-mention fr-text--xs fr-text-mention--grey fr-mt-1v">
             <span class="fr-icon-information-line fr-icon--xs fr-mr-1v" aria-hidden="true"></span>
-            Réponses générées par IA à titre indicatif. Les échanges sont enregistrés pour le suivi et l’amélioration du service. Ne saisissez pas de données personnelles de tiers (nom, plaque, adresse).
+            Réponses générées par IA à titre indicatif. Les échanges sont enregistrés pour le suivi et l’amélioration du service. Ne saisissez pas de données personnelles de tiers (nom, plaque d’immatriculation, adresse).
             <router-link to="/donnees-personnelles" class="fr-link fr-text--xs" target="_blank">En savoir plus</router-link>
           </div>
         </form>
@@ -554,36 +554,34 @@ const dynamicFollowUps = computed<string[]>(() => {
   const pickFresh = (candidates: string[]) =>
     candidates.filter((q) => !askedQuestions.has(q.trim().toLowerCase())).slice(0, 2)
 
-  // Priority topic detection aligned with real user needs
+  // Priority topic detection: specific contexts first, generic identification last
   if (
-    combined.includes('témoignage') ||
-    combined.includes('identifier') ||
+    combined.includes('véhicule') ||
+    combined.includes('vhu') ||
+    combined.includes('épave') ||
+    combined.includes('carcasse') ||
+    combined.includes('plaque') ||
+    combined.includes('immatriculation') ||
     combined.includes('caméra') ||
-    combined.includes('fouille') ||
-    combined.includes('indice')
+    combined.includes('piège')
   ) {
     return pickFresh([
+      'Comment obtenir l’identité du titulaire d’une plaque d’immatriculation ?',
       'Des photos prises avec mon téléphone suffisent-elles ?',
-      'Comment obtenir l’identité d’un titulaire de plaque ?',
-      'Mon cas est-il éligible à la procédure administrative ?',
-    ])
-  }
-  if (
-    combined.includes('habilit') ||
-    combined.includes('délibération') ||
-    combined.includes('préparer') ||
-    combined.includes('commissionnement')
-  ) {
-    return pickFresh([
-      'Qui signe le rapport et la lettre d’information ?',
-      'Y a-t-il une différence entre zone Police nationale et Gendarmerie ?',
-      'Comment identifier l’auteur d’un dépôt sauvage ?',
+      'Comment appliquer le coefficient ×2 pour déchet dangereux ?',
     ])
   }
   if (combined.includes('artisan') || combined.includes('commanditaire') || combined.includes('mégot')) {
     return pickFresh([
+      'Des photos prises avec mon téléphone suffisent-elles ?',
       'Quelles preuves joindre au rapport de constatation ?',
       'Comment se déroule le délai contradictoire de 10 jours ?',
+    ])
+  }
+  if (combined.includes('propriété privée') || combined.includes('terrain privé')) {
+    return pickFresh([
+      'Le maire peut-il agir sur un terrain privé ?',
+      'Faut-il mettre en demeure le propriétaire du terrain ?',
     ])
   }
   if (combined.includes('amende') || combined.includes('astreinte') || combined.includes('15 000')) {
@@ -598,16 +596,28 @@ const dynamicFollowUps = computed<string[]>(() => {
       'Mon courrier est revenu en pli non réclamé : que faire ?',
     ])
   }
-  if (combined.includes('véhicule') || combined.includes('vhu') || combined.includes('épave')) {
+  if (
+    combined.includes('habilit') ||
+    combined.includes('délibération') ||
+    combined.includes('préparer') ||
+    combined.includes('commissionnement')
+  ) {
     return pickFresh([
-      'Comment retrouver le titulaire du certificat d’immatriculation ?',
-      'Comment appliquer le coefficient ×2 pour déchet dangereux ?',
+      'Qui signe le rapport et la lettre d’information ?',
+      'Y a-t-il une différence entre zone Police nationale et Gendarmerie ?',
+      'Comment identifier l’auteur d’un dépôt sauvage ?',
     ])
   }
-  if (combined.includes('propriété privée') || combined.includes('terrain privé')) {
+  if (
+    combined.includes('témoignage') ||
+    combined.includes('identifier') ||
+    combined.includes('fouille') ||
+    combined.includes('indice')
+  ) {
     return pickFresh([
-      'Le maire peut-il agir sur un terrain privé ?',
-      'Faut-il mettre en demeure le propriétaire du terrain ?',
+      'Des photos prises avec mon téléphone suffisent-elles ?',
+      'Quelles preuves joindre au rapport de constatation ?',
+      'Mon cas est-il éligible à la procédure administrative ?',
     ])
   }
 
@@ -668,7 +678,7 @@ const quickPrompts = computed(() => {
 
   // Returning user with existing procedures
   return [
-    'Comment identifier l’auteur d’un dépôt (plaque, indices, témoignage) ?',
+    'Comment identifier l’auteur d’un dépôt (indices, témoignage, plaque d’immatriculation) ?',
     'Artisan ou propriétaire : qui est responsable du dépôt ?',
     'Où en sont mes dossiers et quelles sont les priorités ?',
   ]
