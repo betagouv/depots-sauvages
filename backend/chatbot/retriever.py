@@ -30,8 +30,21 @@ SYNONYMS_MAP = {
     "rapport": ["constat", "constatation", "rediger", "modele"],
     "constat": ["rapport", "constatation", "brouillon", "rediger"],
     "constatation": ["rapport", "constat", "brouillon", "rediger"],
-    "photo": ["photos", "preuve", "constat", "rapport", "photographie", "indices"],
-    "photos": ["photo", "preuve", "constat", "rapport", "photographie", "indices"],
+    "photo": ["photos", "preuve", "constat", "rapport", "photographie", "indices", "smartphone"],
+    "photos": ["photo", "preuve", "constat", "rapport", "photographie", "indices", "smartphone"],
+    "smartphone": ["photo", "photos", "telephone", "preuve", "constat"],
+    "telephone": ["photo", "photos", "smartphone", "preuve", "constat"],
+    "temoignage": ["temoin", "preuve", "indices", "auteur", "identifier"],
+    "temoin": ["temoignage", "preuve", "indices", "auteur", "identifier"],
+    "megot": ["megots", "petits", "eligible", "eligibilite", "penal"],
+    "megots": ["megot", "petits", "eligible", "eligibilite", "penal"],
+    "artisan": ["producteur", "detenteur", "commanditaire", "proprietaire", "responsable"],
+    "commanditaire": ["artisan", "producteur", "detenteur", "proprietaire", "responsable"],
+    "habilitation": ["habilite", "assermente", "commissionnement", "signer", "preparer"],
+    "habilite": ["habilitation", "assermente", "commissionnement", "signer", "preparer"],
+    "deliberation": ["arrete", "preparer", "preparation", "habilitation"],
+    "preparer": ["preparation", "habilitation", "deliberation", "webinaire"],
+    "webinaire": ["formation", "preparer", "guide", "accompagnement"],
 }
 
 
@@ -62,7 +75,11 @@ class KnowledgeRetriever:
             "cet", "cette", "ces", "qui", "que", "quoi", "dont", "ou", "est", "sont",
             "ont", "au", "aux", "il", "ils", "elle", "elles", "on", "nous", "vous",
             "se", "sa", "son", "ses", "leur", "leurs", "ne", "pas", "plus", "je", "tu",
-            "comment", "faire", "peut", "quelles", "quel", "quelle", "quels"
+            "comment", "faire", "peut", "quelles", "quel", "quelle", "quels",
+            # Domain-generic stopwords to avoid false-positive FAQ matches
+            "stop", "depot", "depots", "sauvage", "sauvages", "utiliser", "commune",
+            "communes", "ville", "villes", "mairie", "maire", "dechet", "dechets",
+            "procedure", "question", "bonjour", "merci", "puis", "faut", "avoir",
         }
         return [t for t in tokens if len(t) > 2 and t not in stopwords]
 
@@ -161,9 +178,10 @@ class KnowledgeRetriever:
 
         logger.info("Loaded %d knowledge chunks for chatbot", len(self.documents))
 
-    def search(self, query, top_k=3):
+    def search(self, query, top_k=3, min_score=0.45):
         """
         Search top_k most relevant documents for query with synonym expansion.
+        Filters out weak matches below min_score to avoid injecting off-topic FAQs.
         """
         raw_tokens = self._tokenize(query)
         if not raw_tokens or not self.documents:
@@ -190,7 +208,8 @@ class KnowledgeRetriever:
 
             # Length normalization
             score = score / (math.log(len(doc_tokens) + 10) + 1.0)
-            scored_docs.append((score, doc))
+            if score >= min_score:
+                scored_docs.append((score, doc))
 
         scored_docs.sort(key=lambda x: x[0], reverse=True)
         return [doc for _, doc in scored_docs[:top_k]]
