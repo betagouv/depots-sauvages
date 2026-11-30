@@ -545,17 +545,6 @@ class OpenAICompatibleAIAdapter(BaseAIAdapter):
                 logger.warning("Error decoding LLM chunk: %s", e)
                 continue
 
-        # If no text chunk was produced (e.g. LLM directly emitted a tool_call),
-        # emit an introductory sentence so the UI chat bubble is not empty.
-        if not accumulated_text_chunks:
-            intro_msg = (
-                "J'ai préparé votre brouillon de constatation avec les éléments disponibles. "
-                "Vous pouvez le compléter et l'enregistrer ci-dessous :"
-            )
-            yield sse_event(
-                {"type": "text-delta", "id": text_id, "delta": intro_msg}
-            )
-
         yield sse_event({"type": "text-end", "id": text_id})
 
         if self.debug_mode:

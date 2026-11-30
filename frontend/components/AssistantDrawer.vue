@@ -101,6 +101,7 @@
               <div
                 v-else-if="getMessageText(message)"
                 class="message-rendered-markdown fr-text--sm"
+                @click="handleMarkdownClick"
                 v-html="renderMarkdown(getMessageText(message))"
               ></div>
 
@@ -113,7 +114,7 @@
                   :aria-label="copiedMessageId === message.id ? 'Copié' : 'Copier la réponse'"
                   @click="copyMessageContent(message)"
                 >
-                  <span :class="copiedMessageId === message.id ? 'fr-icon-check-line text-success' : 'fr-icon-file-copy-line'" aria-hidden="true"></span>
+                  <span :class="copiedMessageId === message.id ? 'fr-icon-check-line text-success' : 'fr-icon-clipboard-line'" aria-hidden="true"></span>
                   <span v-if="copiedMessageId === message.id" class="action-btn-label">Copié</span>
                 </button>
 
@@ -437,8 +438,25 @@ const transport = new DefaultChatTransport({
 // useChat composable
 const { messages, status, error, sendMessage } = useChat({
   transport,
-  initialMessages: loadStoredMessages(),
+  messages: loadStoredMessages(),
 })
+
+// Intercept internal links rendered inside Markdown to use SPA navigation (Vue Router)
+const handleMarkdownClick = (event: MouseEvent) => {
+  const target = event.target as HTMLElement | null
+  const link = target?.closest('a')
+  if (!link) return
+
+  const href = link.getAttribute('href')
+  if (!href || href.startsWith('http://') || href.startsWith('https://') || href.startsWith('mailto:') || href.startsWith('#')) {
+    return
+  }
+
+  if (href.startsWith('/')) {
+    event.preventDefault()
+    router.push(href)
+  }
+}
 
 // Automatic persistence in localStorage
 watch(
