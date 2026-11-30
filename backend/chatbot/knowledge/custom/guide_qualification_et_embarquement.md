@@ -1,6 +1,6 @@
 # Guide de qualification, d'identification et d'embarquement
 
-## Identifier l'auteur d'un dépôt sauvage (indices, fouille, caméras, témoignage)
+## Identifier l'auteur d'un dépôt sauvage (indices, caméras, témoignage)
 
 Pour lancer une procédure administrative (art. L. 541-3 du Code de l'environnement), il faut disposer d'éléments permettant d'identifier le producteur ou le détenteur des déchets :
 

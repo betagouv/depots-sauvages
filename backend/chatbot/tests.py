@@ -370,6 +370,59 @@ def test_retriever_source_slugs_and_normalization():
     assert res_faq[0]["url"] == "/faq/peut-on-fouiller-un-depot-sauvage"
 
 
+@pytest.mark.django_db
+def test_retriever_filters_off_topic_and_matches_qualification_guides():
+    """Verify min_score + domain stopwords block off-topic FAQs and match key guides."""
+    from backend.chatbot.retriever import KnowledgeRetriever
+
+    retriever = KnowledgeRetriever()
+
+    # Generic greeting should not inject any off-topic FAQ
+    assert retriever.search("Bonjour", top_k=3) == []
+
+    # Field test queries should hit the qualification guide, not the ZPN FAQ
+    for query, expected_keyword in [
+        ("Est-ce que je peux verbaliser des mégots ?", "mégots"),
+        ("Des photos avec mon smartphone ça suffit ?", "smartphone"),
+        ("Un artisan a jeté les gravats du propriétaire, qui est responsable ?", "Artisan"),
+        ("Comment préparer ma commune avant le premier cas ?", "préparer"),
+    ]:
+        results = retriever.search(query, top_k=2)
+        assert len(results) > 0, f"Expected results for: {query}"
+        assert expected_keyword.lower() in results[0]["title"].lower()
+        assert all("police-nationale" not in d["url"] for d in results)
+
+
+@pytest.mark.django_db
+def test_adapter_no_fake_draft_fallback_when_debug_mode_false(monkeypatch):
+    """Verify OpenAICompatibleAdapter does not append a fake draft message in prod mode."""
+    from backend.chatbot.adapters import OpenAICompatibleAIAdapter
+
+    class FakeResponse:
+        ok = True
+        status_code = 200
+
+        def raise_for_status(self):
+            pass
+
+        def iter_lines(self):
+            yield b'data: {"choices": [{"delta": {"content": "Oui, des photos smartphone suffisent."}}]}'
+            yield b"data: [DONE]"
+
+    monkeypatch.setattr("requests.post", lambda *args, **kwargs: FakeResponse())
+
+    adapter = OpenAICompatibleAIAdapter(
+        api_key="sk-test",
+        model="test-model",
+        base_url="https://api.example.com/v1",
+        debug_mode=False,
+    )
+    chunks = list(adapter.stream_chat([{"role": "user", "content": "Photos téléphone ?"}]))
+    joined = "".join(chunks)
+    assert "Oui, des photos smartphone suffisent." in joined
+    assert "brouillon de constatation" not in joined
+
+
 def test_is_safe_external_url():
     """Verify SSRF protection against private IPs and internal networks."""
     from backend.chatbot.views import is_safe_external_url
