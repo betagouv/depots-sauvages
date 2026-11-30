@@ -529,7 +529,8 @@ const toggleFeedback = async (messageId: string, type: 'up' | 'down') => {
   }
 }
 
-// Dynamic contextual follow-ups based on the last assistant response
+// Dynamic contextual follow-ups based on the last exchange (user + assistant),
+// excluding topics already asked in the conversation.
 const dynamicFollowUps = computed<string[]>(() => {
   if (messages.value.length === 0) return []
   const lastAssistant = [...messages.value].reverse().find((m) => m.role === 'assistant')
@@ -538,49 +539,82 @@ const dynamicFollowUps = computed<string[]>(() => {
   // Avoid cluttering with follow-up suggestions if a draft action tool is already available
   if (getToolCalls(lastAssistant).length > 0) return []
 
-  const content = getMessageText(lastAssistant).toLowerCase()
+  const lastUser = [...messages.value].reverse().find((m) => m.role === 'user')
+  const userText = lastUser ? getMessageText(lastUser).toLowerCase() : ''
+  const assistantText = getMessageText(lastAssistant).toLowerCase()
+  const combined = `${userText} ${assistantText}`
 
-  // Topic detection to provide relevant follow-up questions
-  if (content.includes('amende') || content.includes('astreinte') || content.includes('15 000')) {
-    return [
+  // Collect normalized past user messages to avoid suggesting already-asked questions
+  const askedQuestions = new Set(
+    messages.value
+      .filter((m) => m.role === 'user')
+      .map((m) => getMessageText(m).trim().toLowerCase())
+  )
+
+  const pickFresh = (candidates: string[]) =>
+    candidates.filter((q) => !askedQuestions.has(q.trim().toLowerCase())).slice(0, 2)
+
+  // Priority topic detection aligned with real user needs
+  if (
+    combined.includes('témoignage') ||
+    combined.includes('identifier') ||
+    combined.includes('caméra') ||
+    combined.includes('fouille') ||
+    combined.includes('indice')
+  ) {
+    return pickFresh([
+      'Des photos prises avec mon téléphone suffisent-elles ?',
+      'Comment obtenir l’identité d’un titulaire de plaque ?',
+      'Mon cas est-il éligible à la procédure administrative ?',
+    ])
+  }
+  if (
+    combined.includes('habilit') ||
+    combined.includes('délibération') ||
+    combined.includes('préparer') ||
+    combined.includes('commissionnement')
+  ) {
+    return pickFresh([
+      'Qui signe le rapport et la lettre d’information ?',
+      'Y a-t-il une différence entre zone Police nationale et Gendarmerie ?',
+      'Comment identifier l’auteur d’un dépôt sauvage ?',
+    ])
+  }
+  if (combined.includes('artisan') || combined.includes('commanditaire') || combined.includes('mégot')) {
+    return pickFresh([
+      'Quelles preuves joindre au rapport de constatation ?',
+      'Comment se déroule le délai contradictoire de 10 jours ?',
+    ])
+  }
+  if (combined.includes('amende') || combined.includes('astreinte') || combined.includes('15 000')) {
+    return pickFresh([
       'Comment notifier l’amende au contrevenant ?',
       'Quelle est la formule de calcul de l’amende ?',
-      'Quel recours devant le Tribunal Administratif ?',
-    ]
+    ])
   }
-  if (content.includes('mise en demeure') || content.includes('contradictoire') || content.includes('délai')) {
-    return [
-      'Quel modèle de courrier utiliser pour la mise en demeure ?',
+  if (combined.includes('mise en demeure') || combined.includes('contradictoire') || combined.includes('délai')) {
+    return pickFresh([
       'Que faire si le contrevenant ne répond pas après 10 jours ?',
-      'Faut-il envoyer en recommandé avec accusé de réception ?',
-    ]
+      'Mon courrier est revenu en pli non réclamé : que faire ?',
+    ])
   }
-  if (content.includes('véhicule') || content.includes('vhu') || content.includes('pièces auto')) {
-    return [
+  if (combined.includes('véhicule') || combined.includes('vhu') || combined.includes('épave')) {
+    return pickFresh([
       'Comment retrouver le titulaire du certificat d’immatriculation ?',
-      'Faut-il faire enlever l’épave par la fourrière municipale ?',
       'Comment appliquer le coefficient ×2 pour déchet dangereux ?',
-    ]
+    ])
   }
-  if (content.includes('brouillon') || content.includes('constatation') || content.includes('pv')) {
-    return [
-      'Quelles photos ou preuves joindre au constat ?',
-      'Peut-on fouiller les sacs poubelles pour trouver des indices ?',
-      'Quelle différence si le dépôt est sur un chemin rural ?',
-    ]
-  }
-  if (content.includes('propriété privée') || content.includes('terrain privé')) {
-    return [
+  if (combined.includes('propriété privée') || combined.includes('terrain privé')) {
+    return pickFresh([
       'Le maire peut-il agir sur un terrain privé ?',
       'Faut-il mettre en demeure le propriétaire du terrain ?',
-    ]
+    ])
   }
 
-  // Generic fallbacks according to current route
-  return [
-    'Quelle est la marche à suivre immédiate ?',
-    'Existe-t-il un modèle d\'arrêté municipal ?',
-  ]
+  return pickFresh([
+    'Comment identifier l’auteur d’un dépôt sauvage ?',
+    'Qui est habilité à constater et signer le rapport ?',
+  ])
 })
 
 // Adaptive welcome message based on user profile and current page
@@ -588,16 +622,19 @@ const proceduresCount = computed(() => userStore.userInfo?.procedures_count ?? 0
 
 const welcomeMessage = computed(() => {
   const path = route.path
-  if (path.includes('suivi-procedure') || path.includes('constatation')) {
-    return "Bonjour ! J'ai chargé le contexte de votre dossier en cours. Que souhaitez-vous vérifier ou réaliser (délais, modèle d'arrêté, amende) ?"
+  if (path.includes('suivi-procedure')) {
+    return "Bonjour ! J'ai chargé le contexte de votre dossier en cours. Que souhaitez-vous vérifier (délais contradictoires, modèle de courrier, amende) ?"
   }
-  if (proceduresCount.value === 0) {
-    return "Bonjour ! Vous n'avez pas encore initié de procédure. Vous faites face à un dépôt sauvage ou vous vous demandez si votre situation permet d'agir ? Vérifions-le ensemble en 1 minute pour préparer votre premier dossier."
+  if (path.includes('constatation')) {
+    return "Bonjour ! Je reste ouvert à vos côtés pendant votre constatation pour lever vos doutes ponctuels (photos, preuves, volume, terrain public/privé)."
   }
-  return "Bonjour ! Je suis à vos côtés pour vous assister dans l'avancement de vos procédures, l'évaluation des amendes administratives et la sécurisation juridique de vos dossiers."
+  if (path.includes('se-preparer') || proceduresCount.value === 0) {
+    return "Bonjour ! Je vous aide à préparer votre commune avant un premier cas, à vérifier si une situation est éligible ou à identifier un auteur."
+  }
+  return "Bonjour ! Je suis à vos côtés pour qualifier vos situations, sécuriser vos procédures et évaluer les amendes administratives."
 })
 
-// Contextual quick prompts based on user profile (first-time vs existing procedures) and route
+// Contextual quick prompts aligned with the 4 core user expectations
 const quickPrompts = computed(() => {
   const currentPath = route.path
 
@@ -610,30 +647,30 @@ const quickPrompts = computed(() => {
     ]
   }
 
-  // On constatation form pages
+  // On constatation form pages (reassurance during 1st constatation)
   if (currentPath.includes('constatation')) {
     return [
-      'Quels sont les éléments obligatoires du constat ?',
+      'Des photos prises avec mon téléphone suffisent-elles ?',
+      'Comment estimer le volume des déchets (m³) ?',
       'Quelle différence entre domaine public et terrain privé ?',
-      'Comment qualifier le volume des déchets (m³) ?',
     ]
   }
 
-  // First-time user with 0 procedures
-  if (proceduresCount.value === 0) {
+  // On preparation page or first-time user with 0 procedures
+  if (currentPath.includes('se-preparer') || proceduresCount.value === 0) {
     return [
-      'J’ai constaté un dépôt sur ma commune : comment agir ?',
-      'Faut-il une délibération préalable pour sanctionner ?',
-      'Un agent technique peut-il constater et signer le rapport ?',
-      'Préparer mon premier brouillon de constatation',
+      'Comment identifier l’auteur d’un dépôt (indices, caméras, témoignage) ?',
+      'Comment préparer ma commune avant d’avoir un premier cas ?',
+      'Mon cas est-il éligible à la procédure administrative ?',
+      'Qui est habilité à constater et signer le rapport ?',
     ]
   }
 
   // Returning user with existing procedures
   return [
+    'Comment identifier l’auteur d’un dépôt (plaque, indices, témoignage) ?',
+    'Artisan ou propriétaire : qui est responsable du dépôt ?',
     'Où en sont mes dossiers et quelles sont les priorités ?',
-    'Comment identifier un véhicule sans police municipale ?',
-    'J’ai constaté un nouveau dépôt : préparer un brouillon',
   ]
 })
 
