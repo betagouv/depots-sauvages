@@ -2,12 +2,14 @@ import json
 import logging
 import time
 import uuid
+
 import requests
 from django.conf import settings
 from django.utils import timezone
 from rest_framework import status
+
 from backend.chatbot.context import scrub_pii
-from backend.chatbot.models import ChatbotConversation
+from backend.chatbot.models import MAX_LLM_TIMEOUT, ChatbotConversation
 from backend.chatbot.security import is_safe_external_url
 
 MAX_USER_MESSAGE_CHARS = 2000
@@ -48,14 +50,14 @@ def parse_uuid(raw_id):
 
 
 def extract_raw_message_text(msg) -> str:
+    if not isinstance(msg, dict):
+        return ""
     content = msg.get("content", "")
     if isinstance(content, str) and content:
         return content
     if isinstance(parts := msg.get("parts"), list):
         return "".join(
-            str(p.get("text", ""))
-            for p in parts
-            if isinstance(p, dict) and p.get("type") == "text"
+            str(p.get("text", "")) for p in parts if isinstance(p, dict) and p.get("type") == "text"
         )
     if isinstance(content, list):
         return "".join(
@@ -75,14 +77,22 @@ def get_last_user_message_text(messages) -> str:
     return ""
 
 
+def _scrub_tool_value(value):
+    if isinstance(value, str):
+        return scrub_pii(value)
+    if isinstance(value, list):
+        return [_scrub_tool_value(item) for item in value]
+    if isinstance(value, dict):
+        return {k: _scrub_tool_value(v) for k, v in value.items()}
+    return value
+
+
 def sanitize_client_messages_for_storage(raw_messages, existing_messages) -> list:
     """
     Transforme et nettoie les messages transmis par le client en appliquant scrub_pii
-    sur chaque message utilisateur, tout en préservant les horodatages et feedbacks existants.
+    sur tous les messages persistés, tout en préservant les horodatages et feedbacks existants.
     """
-    existing_by_index = {
-        idx: m for idx, m in enumerate(existing_messages) if isinstance(m, dict)
-    }
+    existing_by_index = {idx: m for idx, m in enumerate(existing_messages) if isinstance(m, dict)}
     now_iso = timezone.now().isoformat()
     sanitized = []
 
@@ -94,10 +104,10 @@ def sanitize_client_messages_for_storage(raw_messages, existing_messages) -> lis
             continue
 
         raw_text = extract_raw_message_text(msg).strip()
-        clean_text = scrub_pii(raw_text) if role == "user" else raw_text
+        clean_text = scrub_pii(raw_text)
 
         prev = existing_by_index.get(idx, {})
-        tool_calls = prev.get("tool_calls", [])
+        tool_calls = list(prev.get("tool_calls") or [])
         if not tool_calls and isinstance(msg.get("parts"), list):
             for part in msg.get("parts", []):
                 if isinstance(part, dict) and part.get("type") in (
@@ -108,7 +118,7 @@ def sanitize_client_messages_for_storage(raw_messages, existing_messages) -> lis
                         {
                             "toolCallId": part.get("toolCallId") or part.get("id") or "",
                             "toolName": part.get("toolName") or part.get("name") or "",
-                            "input": part.get("input") or part.get("args") or {},
+                            "input": _scrub_tool_value(part.get("input") or part.get("args") or {}),
                         }
                     )
 
@@ -155,16 +165,18 @@ def resolve_or_create_conversation(user, raw_conv_id, current_path="") -> Chatbo
 
 
 def find_user_conversation(user, raw_conv_id=None):
-    conv_uuid = parse_uuid(raw_conv_id)
-    if conv_uuid:
-        conv = ChatbotConversation.objects.filter(id=conv_uuid, user=user).first()
-        if conv:
-            return conv
-    return (
-        ChatbotConversation.objects.filter(user=user)
-        .order_by("-updated_at")
-        .first()
-    )
+    """
+    Retourne la conversation demandée pour l'utilisateur.
+    Si un identifiant explicite est fourni mais invalide ou introuvable pour cet utilisateur,
+    retourne None (sans retomber sur la dernière conversation).
+    """
+    if raw_conv_id is not None and str(raw_conv_id).strip() != "":
+        conv_uuid = parse_uuid(raw_conv_id)
+        if not conv_uuid:
+            return None
+        return ChatbotConversation.objects.filter(id=conv_uuid, user=user).first()
+
+    return ChatbotConversation.objects.filter(user=user).order_by("-updated_at").first()
 
 
 def _find_target_message(msgs, message_id=None, message_index=None):
@@ -193,9 +205,7 @@ def apply_conversation_feedback(conv, feedback_val: str, message_id=None, messag
         else:
             target.pop("feedback", None)
 
-    all_feedbacks = [
-        m.get("feedback") for m in msgs if isinstance(m, dict) and m.get("feedback")
-    ]
+    all_feedbacks = [m.get("feedback") for m in msgs if isinstance(m, dict) and m.get("feedback")]
     if "down" in all_feedbacks:
         conv.feedback = "down"
     elif "up" in all_feedbacks:
@@ -210,8 +220,8 @@ def apply_conversation_feedback(conv, feedback_val: str, message_id=None, messag
 
 def persist_sse_stream(raw_stream_gen, conversation):
     """
-    Enveloppe un générateur SSE pour persister la réponse de l'assistant et ses tool calls
-    à la fin du stream sans bloquer l'envoi temps réel.
+    Enveloppe un générateur SSE pour persister la réponse de l'assistant (expurgée Zero-PII)
+    et ses tool calls à la fin du stream sans bloquer l'envoi temps réel.
     """
     assistant_msg_id = f"txt_{uuid.uuid4().hex[:8]}"
     assistant_text_chunks = []
@@ -232,7 +242,7 @@ def persist_sse_stream(raw_stream_gen, conversation):
                             {
                                 "toolCallId": payload_obj.get("toolCallId", ""),
                                 "toolName": payload_obj.get("toolName", ""),
-                                "input": payload_obj.get("input", {}),
+                                "input": _scrub_tool_value(payload_obj.get("input", {})),
                             }
                         )
                 except Exception:
@@ -241,7 +251,7 @@ def persist_sse_stream(raw_stream_gen, conversation):
     finally:
         if conversation and (assistant_text_chunks or assistant_tool_calls):
             try:
-                full_reply = "".join(assistant_text_chunks).strip()
+                full_reply = scrub_pii("".join(assistant_text_chunks).strip())
                 assistant_entry = {
                     "id": assistant_msg_id,
                     "role": "assistant",
@@ -259,9 +269,7 @@ def persist_sse_stream(raw_stream_gen, conversation):
                     for tc in assistant_tool_calls
                 ):
                     conversation.has_draft_proposed = True
-                conversation.save(
-                    update_fields=["messages", "has_draft_proposed", "updated_at"]
-                )
+                conversation.save(update_fields=["messages", "has_draft_proposed", "updated_at"])
             except Exception as save_err:
                 logger.warning("Failed to persist assistant reply: %s", save_err)
 
@@ -330,42 +338,34 @@ def test_llm_connection(config, data: dict) -> tuple[dict, int]:
         "max_tokens": 5,
     }
 
-    timeout = min(int(data.get("timeout") or config.timeout or 15), 20)
+    raw_timeout = data.get("timeout") or config.timeout or 15
+    timeout = min(max(int(raw_timeout), 1), min(20, MAX_LLM_TIMEOUT))
     start_time = time.time()
-    debug_mode = bool(getattr(settings, "AI_DEBUG", False))
 
-    if debug_mode:
-        logger.info(
-            "\n================ [CHATBOT TEST CONNECTION DEBUG REQUEST] ================\n"
-            "Target URL : %s\n"
-            "Provider   : %s\n"
-            "Model      : %s\n"
-            "Timeout    : %ss\n"
-            "Payload    : %s\n"
-            "==========================================================================",
-            url,
-            provider,
-            model,
-            timeout,
-            json.dumps(test_payload, indent=2, ensure_ascii=False),
-        )
+    logger.debug(
+        "Testing LLM connection provider=%s model=%s url=%s timeout=%ss",
+        provider,
+        model,
+        url,
+        timeout,
+    )
 
+    resp = None
     try:
-        resp = requests.post(url, headers=headers, json=test_payload, timeout=timeout)
+        resp = requests.post(
+            url,
+            headers=headers,
+            json=test_payload,
+            timeout=timeout,
+            allow_redirects=False,
+        )
         latency_ms = int((time.time() - start_time) * 1000)
 
-        if debug_mode:
-            logger.info(
-                "\n==================== [CHATBOT TEST CONNECTION DEBUG RESPONSE] "
-                "====================\n"
-                "Status Code : %s\n"
-                "Latency     : %sms\n"
-                "Raw Body    : %s\n"
-                "===================================================================",
-                getattr(resp, "status_code", None),
-                latency_ms,
-                getattr(resp, "text", ""),
-            )
+        logger.debug(
+            "LLM test connection response status=%s latency=%sms",
+            getattr(resp, "status_code", None),
+            latency_ms,
+        )
 
         if resp.status_code == 200:
             sample_reply = ""
@@ -377,8 +377,7 @@ def test_llm_connection(config, data: dict) -> tuple[dict, int]:
                 {
                     "success": True,
                     "message": (
-                        f"Connexion réussie avec succès au modèle '{model}' "
-                        f"({latency_ms} ms)."
+                        f"Connexion réussie avec succès au modèle '{model}' " f"({latency_ms} ms)."
                     ),
                     "provider": provider,
                     "model": model,
@@ -392,7 +391,8 @@ def test_llm_connection(config, data: dict) -> tuple[dict, int]:
             {
                 "success": False,
                 "error": (
-                    f"L'API a répondu avec le statut HTTP {resp.status_code} : {resp.text[:300]}"
+                    f"L'API a répondu avec le statut HTTP {resp.status_code} : "
+                    f"{getattr(resp, 'text', '')[:300]}"
                 ),
                 "status_code": resp.status_code,
             },
@@ -415,3 +415,6 @@ def test_llm_connection(config, data: dict) -> tuple[dict, int]:
             },
             status.HTTP_500_INTERNAL_SERVER_ERROR,
         )
+    finally:
+        if resp is not None and hasattr(resp, "close"):
+            resp.close()

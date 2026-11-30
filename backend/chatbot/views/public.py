@@ -1,13 +1,20 @@
 import logging
+
 from django.http import StreamingHttpResponse
 from rest_framework import status
 from rest_framework.authentication import SessionAuthentication
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
+
 from backend.chatbot.adapters import get_ai_adapter
 from backend.chatbot.context import build_safe_user_context
 from backend.chatbot.permissions import is_chatbot_available_for_user
+from backend.chatbot.serializers import (
+    ChatbotChatRequestSerializer,
+    ChatbotFeedbackRequestSerializer,
+    ChatbotStatusResponseSerializer,
+)
 from backend.chatbot.services import (
     MAX_USER_MESSAGE_CHARS,
     apply_conversation_feedback,
@@ -31,6 +38,7 @@ class ChatbotStatusView(APIView):
 
     authentication_classes = [SessionAuthentication]
     permission_classes = [AllowAny]
+    serializer_class = ChatbotStatusResponseSerializer
 
     def get(self, request):
         return Response(
@@ -46,11 +54,14 @@ class ChatbotChatView(ChatbotAuthMixin, APIView):
     Builds a strictly anonymized (Zero-PII) context and persists sanitized conversations.
     """
 
+    serializer_class = ChatbotChatRequestSerializer
     throttle_classes = [ChatbotRateThrottle, ChatbotDailyRateThrottle]
 
     def post(self, request, *args, **kwargs):
-        data = request.data
-        messages = data.get("messages", [])
+        serializer = self.serializer_class(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        messages = data["messages"]
 
         # Guardrail: reject oversized user messages before calling the LLM
         if len(get_last_user_message_text(messages)) > MAX_USER_MESSAGE_CHARS:
@@ -64,23 +75,17 @@ class ChatbotChatView(ChatbotAuthMixin, APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        raw_client_context = (
-            data.get("context", {}) if isinstance(data.get("context"), dict) else {}
-        )
-        current_path = raw_client_context.get("currentPath", "")
+        raw_client_context = data.get("context") or {}
+        current_path = raw_client_context.get("currentPath") or ""
         form_context = raw_client_context.get("formContext")
         raw_conv_id = (
-            raw_client_context.get("conversationId")
-            or data.get("conversationId")
-            or data.get("id")
+            raw_client_context.get("conversationId") or data.get("conversationId") or data.get("id")
         )
 
         # Resolve and persist initial client messages (Zero-PII scrubbed)
         conversation = None
         try:
-            conversation = resolve_or_create_conversation(
-                request.user, raw_conv_id, current_path
-            )
+            conversation = resolve_or_create_conversation(request.user, raw_conv_id, current_path)
             conversation.messages = sanitize_client_messages_for_storage(
                 messages, conversation.messages or []
             )
@@ -119,15 +124,12 @@ class ChatbotFeedbackView(ChatbotAuthMixin, APIView):
     sur un message de l'assistant dans sa conversation active.
     """
 
-    def post(self, request):
-        data = request.data or {}
-        feedback_val = data.get("feedback", "")
+    serializer_class = ChatbotFeedbackRequestSerializer
 
-        if feedback_val not in ("up", "down", ""):
-            return Response(
-                {"error": "Valeur de feedback invalide."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+    def post(self, request):
+        serializer = self.serializer_class(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
 
         conv = find_user_conversation(request.user, data.get("conversationId"))
         if not conv:
@@ -138,7 +140,7 @@ class ChatbotFeedbackView(ChatbotAuthMixin, APIView):
 
         apply_conversation_feedback(
             conv,
-            feedback_val=feedback_val,
+            feedback_val=data.get("feedback", ""),
             message_id=data.get("messageId"),
             message_index=data.get("messageIndex"),
         )

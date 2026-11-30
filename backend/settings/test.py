@@ -76,5 +76,3 @@ STORAGES = {
 # Chatbot AI Adapter in tests
 CHATBOT_ENABLED = True
 CHATBOT_STAFF_ONLY = False
-AI_DEBUG = False
-

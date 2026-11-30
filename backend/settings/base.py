@@ -1,5 +1,4 @@
 import locale
-import os
 from pathlib import Path
 
 SETTINGS_DIR = Path(__file__).resolve().parent
@@ -269,7 +268,6 @@ ENV_NAME = "development"
 # Chatbot AI Configuration (defaults)
 CHATBOT_ENABLED = False
 CHATBOT_STAFF_ONLY = False
-AI_DEBUG = False
 
 # Permissions Policy
 PERMISSIONS_POLICY = {

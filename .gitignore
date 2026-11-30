@@ -71,6 +71,7 @@ coverage/
 .coverage
 .coverage.*
 htmlcov/
+test-results/
 
 # Local databases
 db_stats.sqlite3

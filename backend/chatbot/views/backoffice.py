@@ -1,14 +1,17 @@
 import logging
+
 from django.db.models import Count, Q, TextField
 from django.db.models.functions import Cast
 from rest_framework import generics, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
+
 from backend.chatbot.models import ChatbotConfig, ChatbotConversation
 from backend.chatbot.serializers import (
     ChatbotConfigSerializer,
     ChatbotConversationDetailSerializer,
     ChatbotConversationListSerializer,
+    ChatbotTestConnectionSerializer,
 )
 from backend.chatbot.services import test_llm_connection
 from backend.chatbot.views.mixins import ChatbotBackofficeMixin
@@ -28,26 +31,17 @@ class BackofficeChatbotConfigView(ChatbotBackofficeMixin, generics.RetrieveUpdat
         return ChatbotConfig.get_solo()
 
     def put(self, request, *args, **kwargs):
-        config = self.get_object()
-        data = request.data.copy() if hasattr(request.data, "copy") else dict(request.data)
-        # If api_key is not passed or empty when updating, keep existing key unless cleared
-        if "api_key" in data and (data["api_key"] is None or data["api_key"] == ""):
-            if data.get("clear_api_key"):
-                data["api_key"] = ""
-            else:
-                data.pop("api_key", None)
+        return self.partial_update(request, *args, **kwargs)
 
-        serializer = self.get_serializer(config, data=data, partial=True)
-        serializer.is_valid(raise_exception=True)
-        serializer.save()
+    def perform_update(self, serializer):
+        config = serializer.save()
         logger.info(
             "Chatbot configuration updated by user %s (%s). Provider: %s, Model: %s",
-            request.user.pk,
-            request.user.username,
+            self.request.user.pk,
+            self.request.user.username,
             config.provider,
             config.model,
         )
-        return Response(serializer.data, status=status.HTTP_200_OK)
 
 
 class BackofficeChatbotTestConnectionView(ChatbotBackofficeMixin, APIView):
@@ -56,9 +50,13 @@ class BackofficeChatbotTestConnectionView(ChatbotBackofficeMixin, APIView):
     Can test with either existing config or temporary parameters passed in the request body.
     """
 
+    serializer_class = ChatbotTestConnectionSerializer
+
     def post(self, request):
+        serializer = self.serializer_class(data=request.data)
+        serializer.is_valid(raise_exception=True)
         config = ChatbotConfig.get_solo()
-        payload, http_status = test_llm_connection(config, request.data or {})
+        payload, http_status = test_llm_connection(config, serializer.validated_data)
         return Response(payload, status=http_status)
 
 

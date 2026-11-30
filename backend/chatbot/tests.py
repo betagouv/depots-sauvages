@@ -1,27 +1,69 @@
 import json
+import logging
+import uuid
+from datetime import timedelta
+
 import pytest
+import requests
 from django.contrib.auth import get_user_model
+from django.core.management import CommandError, call_command
 from django.urls import reverse
+from django.utils import timezone
 from rest_framework import status
+from rest_framework.test import APIClient
+
+from backend.chatbot.adapters import (
+    CONSTATATION_NATURE_TERRAIN_CHOICES,
+    CONSTATATION_TYPE_DEPOT_CHOICES,
+    DEFAULT_MAX_OUTPUT_TOKENS,
+    MAX_HISTORY_MESSAGE_CHARS,
+    MAX_HISTORY_MESSAGES,
+    TOOL_PROPOSE_CONSTATATION_DRAFT,
+    OpenAICompatibleAIAdapter,
+    get_ai_adapter,
+)
 from backend.chatbot.context import build_safe_user_context, scrub_pii
+from backend.chatbot.models import ChatbotConfig, ChatbotConversation
+from backend.chatbot.retriever import KnowledgeRetriever, get_retriever
+from backend.chatbot.security import is_safe_external_url
+from backend.chatbot.services import (
+    MAX_USER_MESSAGE_CHARS,
+    find_user_conversation,
+    sanitize_client_messages_for_storage,
+)
+from backend.chatbot.views import ChatbotChatView
 from backend.constatations.models import Constatation
+from backend.settings import base as base_settings
+from backend.teams.models import Team, UserProfile
+from backend.throttling.throttles import ChatbotDailyRateThrottle, ChatbotRateThrottle
 
 
 def test_scrub_pii():
     text = (
-        "Bonjour, je suis Jean Dupont, contactez-moi au 06 12 34 56 78 ou par "
-        "mail jean.dupont@collectivite.fr. L'auteur a la plaque AB-123-CD "
-        "et SIRET 123 456 789 00012."
+        "Bonjour, je suis Jean Dupont, contactez-moi au 06 12 34 56 78, "
+        "+33 6 98 76 54 32, +33 (0)1 23 45 67 89 ou 0033 7 11 22 33 44, "
+        "ou par mail jean.dupont@collectivite.fr. L'auteur a la plaque AB-123-CD, "
+        "ou ef-456-gh (ou 1234 ab 75) et SIRET 123 456 789 00012."
     )
     scrubbed = scrub_pii(text)
     assert "[EMAIL_MASQUÉ]" in scrubbed
     assert "jean.dupont@collectivite.fr" not in scrubbed
     assert "[TÉL_MASQUÉ]" in scrubbed
     assert "06 12 34 56 78" not in scrubbed
+    assert "+33 6 98 76 54 32" not in scrubbed
+    assert "+33 (0)1 23 45 67 89" not in scrubbed
+    assert "0033 7 11 22 33 44" not in scrubbed
     assert "[IMMATRICULATION_MASQUÉE]" in scrubbed
     assert "AB-123-CD" not in scrubbed
+    assert "ef-456-gh" not in scrubbed
+    assert "1234 ab 75" not in scrubbed
     assert "[SIRET/SIREN_MASQUÉ]" in scrubbed
     assert "123 456 789 00012" not in scrubbed
+
+
+def test_scrub_pii_preserves_french_quantities_and_prose():
+    text = "Le dépôt mesure entre 10 et 20 m3, découvert du 10 au 25 janvier, amende 15 000 €."
+    assert scrub_pii(text) == text
 
 
 @pytest.mark.django_db
@@ -68,6 +110,53 @@ def test_build_safe_user_context_with_procedures():
 
 
 @pytest.mark.django_db
+def test_build_safe_user_context_team_mode_and_old_active_procedure():
+    User = get_user_model()
+    team = Team.objects.create(name="Commune Team Test", siren="210000018")
+    agent1 = User.objects.create_user(username="agent1", email="agent1@mairie.fr")
+    agent2 = User.objects.create_user(username="agent2", email="agent2@mairie.fr")
+    UserProfile.objects.create(user=agent1, team=team)
+    UserProfile.objects.create(user=agent2, team=team)
+
+    # Create a validated team procedure from agent1, then 6 newer procedures from agent2
+    old_team_proc = Constatation.objects.create(
+        user=agent1,
+        created_by=agent1,
+        team=team,
+        commune="Lyon",
+        types_depot=["Pneus"],
+        volume_m3=3.0,
+        is_draft=False,
+    )
+    private_draft = Constatation.objects.create(
+        user=agent1,
+        created_by=agent1,
+        team=team,
+        commune="Lyon",
+        types_depot=["Gravats"],
+        is_draft=True,
+    )
+    for i in range(6):
+        Constatation.objects.create(
+            user=agent2,
+            created_by=agent2,
+            team=team,
+            commune="Lyon",
+            types_depot=["Encombrants"],
+            is_draft=False,
+        )
+
+    # agent2 views old_team_proc (outside the 5 most recent dossiers)
+    ctx = build_safe_user_context(agent2, current_path=f"/suivi-procedure/{old_team_proc.id}")
+    assert ctx["procedures_count"] == 7  # 6 own + 1 team validated; excludes agent1's private draft
+    assert len(ctx["dossiers_recents"]) == 5
+    assert ctx["dossier_actif"] is not None
+    assert ctx["dossier_actif"]["id"] == old_team_proc.id
+    assert ctx["dossier_actif"]["types_depot"] == ["Pneus"]
+    assert all(d["id"] != private_draft.id for d in ctx["dossiers_recents"])
+
+
+@pytest.mark.django_db
 def test_build_safe_user_context_with_form_context():
     User = get_user_model()
     user = User.objects.create_user(username="agent_form", email="form@test.fr")
@@ -76,14 +165,14 @@ def test_build_safe_user_context_with_form_context():
         "localisationDepot": "Chemin du parc près de Jean Dupont au 06 12 34 56 78",
         "volumeM3": 3.5,
         "typesDepot": ["Gravats", "Encombrants"],
-        "natureTerrain": ["domaine public"],
+        "natureTerrain": ["Terrain public"],
     }
     ctx = build_safe_user_context(user, current_path="/constatation", form_context=form_ctx)
     assert ctx["form_context"] is not None
     assert ctx["form_context"]["commune"] == "Versailles"
     assert ctx["form_context"]["volumeM3"] == 3.5
     assert ctx["form_context"]["typesDepot"] == ["Gravats", "Encombrants"]
-    # Check Zero-PII on form_context
+    # Check Zero-PII on form_context (while keeping commune per design)
     form_str = json.dumps(ctx["form_context"], ensure_ascii=False)
     assert "06 12 34 56 78" not in form_str
     assert "[TÉL_MASQUÉ]" in form_str
@@ -105,9 +194,7 @@ def test_chatbot_chat_mock_endpoint_authenticated(client):
 
     url = reverse("chatbot-chat")
     payload = {
-        "messages": [
-            {"role": "user", "content": "J'ai un problème de gravats déposés à Rennes"}
-        ],
+        "messages": [{"role": "user", "content": "J'ai un problème de gravats déposés à Rennes"}],
         "context": {"currentPath": "/"},
     }
 
@@ -127,13 +214,11 @@ def test_chatbot_chat_mock_endpoint_authenticated(client):
     assert "propose_constatation_draft" in content_str
     assert "Gravats" in content_str
     assert "Rennes" in content_str
+    assert "Terrain public" in content_str
 
 
 @pytest.mark.django_db
 def test_get_ai_adapter_openrouter():
-    from backend.chatbot.models import ChatbotConfig
-    from backend.chatbot.adapters import OpenAICompatibleAIAdapter, get_ai_adapter
-
     config = ChatbotConfig.get_solo()
     config.provider = "openrouter"
     config.model = ""
@@ -143,14 +228,26 @@ def test_get_ai_adapter_openrouter():
 
     adapter = get_ai_adapter()
     assert isinstance(adapter, OpenAICompatibleAIAdapter)
-    assert adapter.model == "~deepseek/deepseek-v4-flash-latest"
+    assert adapter.model == "deepseek/deepseek-v4-flash-latest"
     assert adapter.base_url == "https://openrouter.ai/api/v1"
     assert adapter.api_key == "test-openrouter-key"
 
 
-def test_knowledge_retriever_search():
-    from backend.chatbot.retriever import get_retriever
+def test_tool_schema_aligned_with_constatation_types():
+    props = TOOL_PROPOSE_CONSTATATION_DRAFT["function"]["parameters"]["properties"]
+    assert props["natureTerrain"]["items"]["enum"] == CONSTATATION_NATURE_TERRAIN_CHOICES
+    assert props["natureTerrain"]["items"]["enum"] == [
+        "Terrain public",
+        "Forêt domaniale",
+        "Terrain privé",
+        "Je ne sais pas",
+    ]
+    assert props["typesDepot"]["items"]["enum"] == CONSTATATION_TYPE_DEPOT_CHOICES
+    assert "Déchets électriques et électroniques" in CONSTATATION_TYPE_DEPOT_CHOICES
+    assert "Ordures ménagères" in CONSTATATION_TYPE_DEPOT_CHOICES
 
+
+def test_knowledge_retriever_search():
     retriever = get_retriever()
     assert len(retriever.documents) > 40
 
@@ -162,28 +259,23 @@ def test_knowledge_retriever_search():
         for doc in results
     )
 
-    # Test exclusion of citizen FAQ
+    # Test exclusion of citizen FAQ and README documentation
     all_sources = [d["source"] for d in retriever.documents]
     assert not any("vous_n_êtes_pas_une_collectivité" in src for src in all_sources)
+    assert not any("README" in src for src in all_sources)
 
 
 @pytest.mark.django_db
 def test_chatbot_config_fixture_and_singleton():
-    from django.core.management import call_command
-    from backend.chatbot.models import ChatbotConfig
-
     call_command("loaddata", "chatbot_config")
     config = ChatbotConfig.get_solo()
     assert config.pk == 1
     assert "Assistant IA officiel" in config.system_prompt
-    assert config.timeout == 40
+    assert config.timeout == 25
 
 
 @pytest.mark.django_db
 def test_get_ai_adapter_from_db_config():
-    from backend.chatbot.adapters import OpenAICompatibleAIAdapter, get_ai_adapter
-    from backend.chatbot.models import ChatbotConfig
-
     config = ChatbotConfig.get_solo()
     config.provider = "mistral"
     config.model = "mistral-large-test"
@@ -199,11 +291,7 @@ def test_get_ai_adapter_from_db_config():
 
 
 @pytest.mark.django_db
-def test_backoffice_chatbot_config_api():
-    from django.contrib.auth import get_user_model
-    from rest_framework.test import APIClient
-    from backend.chatbot.models import ChatbotConfig
-
+def test_backoffice_chatbot_config_api(settings):
     User = get_user_model()
     admin_user = User.objects.create_superuser("admin@example.com", "admin@example.com", "password")
     regular_user = User.objects.create_user("user@example.com", "user@example.com", "password")
@@ -223,19 +311,19 @@ def test_backoffice_chatbot_config_api():
     assert "default_system_prompt" in res.data
     assert "api_key" not in res.data  # write_only
 
-    # Update chatbot configuration
+    # Update chatbot configuration (within 5..25s timeout bounds)
     update_data = {
         "provider": "openrouter",
         "model": "deepseek/deepseek-chat",
         "api_key": "sk-or-v1-123456789",
         "system_prompt": "Prompt mis à jour",
-        "timeout": 60,
+        "timeout": 25,
     }
     res = client.put("/api/chatbot/config/", data=update_data, format="json")
     assert res.status_code == 200
     assert res.data["provider"] == "openrouter"
     assert res.data["model"] == "deepseek/deepseek-chat"
-    assert res.data["timeout"] == 60
+    assert res.data["timeout"] == 25
     assert res.data["has_api_key"] is True
     assert "••••" in res.data["api_key_masked"]
 
@@ -244,13 +332,49 @@ def test_backoffice_chatbot_config_api():
     assert config.api_key == "sk-or-v1-123456789"
     assert config.system_prompt == "Prompt mis à jour"
 
+    # Empty api_key without clear_api_key must preserve existing key
+    res = client.put(
+        "/api/chatbot/config/", data={"model": "other-model", "api_key": ""}, format="json"
+    )
+    assert res.status_code == 200
+    config.refresh_from_db()
+    assert config.api_key == "sk-or-v1-123456789"
+    assert config.model == "other-model"
+
+    # clear_api_key=True via PATCH clears stored key
+    res = client.patch("/api/chatbot/config/", data={"clear_api_key": True}, format="json")
+    assert res.status_code == 200
+    assert res.data["has_api_key"] is False
+    config.refresh_from_db()
+    assert config.api_key == ""
+
+    # clear_api_key=True via PUT also clears stored key
+    res = client.put("/api/chatbot/config/", data={"api_key": "sk-restored"}, format="json")
+    assert res.status_code == 200
+    res = client.put("/api/chatbot/config/", data={"clear_api_key": True}, format="json")
+    assert res.status_code == 200
+    config.refresh_from_db()
+    assert config.api_key == ""
+
+    # Timeout validation (5 <= timeout <= 25)
+    assert client.put("/api/chatbot/config/", data={"timeout": 4}, format="json").status_code == 400
+    assert (
+        client.put("/api/chatbot/config/", data={"timeout": 26}, format="json").status_code == 400
+    )
+
+    # SSRF validation on base_url when DEBUG=False
+    settings.DEBUG = False
+    res = client.put(
+        "/api/chatbot/config/",
+        data={"base_url": "http://127.0.0.1:8000/v1"},
+        format="json",
+    )
+    assert res.status_code == 400
+    assert "base_url" in res.data
+
 
 @pytest.mark.django_db
 def test_backoffice_chatbot_test_connection_endpoint(monkeypatch):
-    from django.contrib.auth import get_user_model
-    from rest_framework.test import APIClient
-    from backend.chatbot.models import ChatbotConfig
-
     config = ChatbotConfig.get_solo()
     config.api_key = ""
     config.save()
@@ -278,19 +402,28 @@ def test_backoffice_chatbot_test_connection_endpoint(monkeypatch):
     assert res.status_code == 400
     assert "clé d'API" in res.data["error"]
 
-    # Test with mock successful external HTTP call
+    # Invalid payload type returns 400 cleanly instead of 500
+    res = client.post(
+        "/api/chatbot/test-connection/",
+        data={"timeout": "invalid"},
+        format="json",
+    )
+    assert res.status_code == 400
+
+    # Test with mock successful external HTTP call and verify allow_redirects=False
+    captured_kwargs = {}
+
     class MockResponse:
         status_code = 200
 
         def json(self):
-            return {
-                "choices": [
-                    {"message": {"content": "pong response"}}
-                ]
-            }
+            return {"choices": [{"message": {"content": "pong response"}}]}
 
-    import requests
-    monkeypatch.setattr(requests, "post", lambda *args, **kwargs: MockResponse())
+    def fake_post(*args, **kwargs):
+        captured_kwargs.update(kwargs)
+        return MockResponse()
+
+    monkeypatch.setattr(requests, "post", fake_post)
 
     res = client.post(
         "/api/chatbot/test-connection/",
@@ -304,67 +437,56 @@ def test_backoffice_chatbot_test_connection_endpoint(monkeypatch):
     assert res.status_code == 200
     assert res.data["success"] is True
     assert res.data["sample_reply"] == "pong response"
+    assert captured_kwargs.get("allow_redirects") is False
 
 
 @pytest.mark.django_db
-def test_chatbot_debug_mode_logging(caplog):
-    import logging
-    from backend.chatbot.adapters import OpenAICompatibleAIAdapter
-
+def test_openai_adapter_logs_concise_debug_messages(caplog, monkeypatch):
     adapter = OpenAICompatibleAIAdapter(
-        api_key="test-key",
+        api_key="secret-sk-should-not-log",
         model="test-model",
-        base_url="https://api.test.com/v1",
-        debug_mode=True,
+        base_url="https://example.com/v1",
     )
 
-    with caplog.at_level(logging.INFO):
-        # Verify that debug logs outgoing requests during a stream_chat call
-        class MockStreamResponse:
-            ok = True
-            status_code = 200
+    class MockStreamResponse:
+        ok = True
+        status_code = 200
+        closed = False
 
-            def iter_lines(self):
-                yield b'data: {"choices": [{"delta": {"content": "Hello world"}}]}'
-                yield b'data: [DONE]'
+        def iter_lines(self):
+            yield b'data: {"choices": [{"delta": {"content": "Hello world"}}]}'
+            yield b"data: [DONE]"
 
-            def raise_for_status(self):
-                pass
+        def raise_for_status(self):
+            pass
 
-        import requests
-        orig_post = requests.post
-        requests.post = lambda *args, **kwargs: MockStreamResponse()
-        try:
-            generator = adapter.stream_chat(
-                messages=[{"role": "user", "content": "Question de test"}]
-            )
-            list(generator)
-        finally:
-            requests.post = orig_post
+        def close(self):
+            self.closed = True
 
-    assert "[CHATBOT AI DEBUG REQUEST]" in caplog.text
+    mock_resp = MockStreamResponse()
+    monkeypatch.setattr(requests, "post", lambda *args, **kwargs: mock_resp)
+
+    with caplog.at_level(logging.DEBUG, logger="backend.chatbot.adapters"):
+        list(adapter.stream_chat(messages=[{"role": "user", "content": "Question de test"}]))
+
+    assert mock_resp.closed is True
     assert "test-model" in caplog.text
-    assert "Question de test" in caplog.text
-    assert "[CHATBOT AI DEBUG RESPONSE]" in caplog.text
-    assert "Hello world" in caplog.text
+    assert "secret-sk-should-not-log" not in caplog.text
+    assert "CHATBOT AI DEBUG REQUEST" not in caplog.text
 
 
 @pytest.mark.django_db
 def test_retriever_source_slugs_and_normalization():
     """Verify that retriever normalizes accents and maps official slugs."""
-    from backend.chatbot.retriever import get_retriever
-
     retriever = get_retriever()
     assert len(retriever.documents) > 50
 
-    # Search with accented vs unaccented words
     res_accent = retriever.search("Comment rédiger un rapport ?", top_k=2)
     res_no_accent = retriever.search("comment rediger un rapport", top_k=2)
     assert len(res_accent) > 0
     assert len(res_no_accent) > 0
     assert res_accent[0]["title"] == res_no_accent[0]["title"]
 
-    # Verify presence of direct URL slug on FAQ chunk
     res_faq = retriever.search("Peut-on fouiller un dépôt sauvage ?", top_k=1)
     assert len(res_faq) > 0
     assert res_faq[0]["url"] == "/faq/peut-on-fouiller-un-depot-sauvage"
@@ -373,14 +495,10 @@ def test_retriever_source_slugs_and_normalization():
 @pytest.mark.django_db
 def test_retriever_filters_off_topic_and_matches_qualification_guides():
     """Verify min_score + domain stopwords block off-topic FAQs and match key guides."""
-    from backend.chatbot.retriever import KnowledgeRetriever
-
     retriever = KnowledgeRetriever()
 
-    # Generic greeting should not inject any off-topic FAQ
     assert retriever.search("Bonjour", top_k=3) == []
 
-    # Field test queries should hit the qualification guide, not the ZPN FAQ
     for query, expected_keyword in [
         ("Est-ce que je peux verbaliser des mégots ?", "mégots"),
         ("Des photos avec mon smartphone ça suffit ?", "smartphone"),
@@ -393,12 +511,14 @@ def test_retriever_filters_off_topic_and_matches_qualification_guides():
         assert all("police-nationale" not in d["url"] for d in results)
 
 
-@pytest.mark.django_db
-def test_adapter_no_fake_draft_fallback_when_debug_mode_false(monkeypatch):
-    """Verify OpenAICompatibleAdapter does not append a fake draft message in prod mode."""
-    from backend.chatbot.adapters import OpenAICompatibleAIAdapter
+def test_adapter_no_companion_duplication_and_no_heuristic_fallback(monkeypatch):
+    """
+    Verify accumulated_text_chunks works in prod (without debug_mode):
+    1) When LLM streams text AND calls propose_constatation_draft, companion text is NOT duplicated.
+    2) Mentioning propose_constatation_draft in prose does NOT trigger a fake fallback tool call.
+    """
 
-    class FakeResponse:
+    class FakeTextAndToolResp:
         ok = True
         status_code = 200
 
@@ -406,48 +526,109 @@ def test_adapter_no_fake_draft_fallback_when_debug_mode_false(monkeypatch):
             pass
 
         def iter_lines(self):
-            yield b'data: {"choices": [{"delta": {"content": "Oui, des photos smartphone suffisent."}}]}'
+            yield b'data: {"choices": [{"delta": {"content": "Voici votre analyse."}}]}'
+            yield (
+                b'data: {"choices":[{"delta":{"tool_calls":[{"id":"call_1","function":'
+                b'{"name":"propose_constatation_draft",'
+                b'"arguments":"{\\"typesDepot\\":[\\"Gravats\\"]}"}}]}}]}'
+            )
             yield b"data: [DONE]"
 
-    monkeypatch.setattr("requests.post", lambda *args, **kwargs: FakeResponse())
+    monkeypatch.setattr(requests, "post", lambda *args, **kwargs: FakeTextAndToolResp())
 
     adapter = OpenAICompatibleAIAdapter(
         api_key="sk-test",
         model="test-model",
-        base_url="https://api.example.com/v1",
-        debug_mode=False,
+        base_url="https://example.com/v1",
     )
-    chunks = list(adapter.stream_chat([{"role": "user", "content": "Photos téléphone ?"}]))
+    chunks = list(adapter.stream_chat([{"role": "user", "content": "Gravats sur voirie"}]))
     joined = "".join(chunks)
-    assert "Oui, des photos smartphone suffisent." in joined
-    assert "brouillon de constatation" not in joined
+    assert "Voici votre analyse." in joined
+    assert "J'ai pré-rempli les informations de votre constatation ci-dessous." not in joined
+    assert "tool-input-available" in joined
+
+    class FakeMentionOnlyResp:
+        ok = True
+        status_code = 200
+
+        def raise_for_status(self):
+            pass
+
+        def iter_lines(self):
+            yield (
+                b'data: {"choices": [{"delta": '
+                b'{"content": "Ne pas appeler propose_constatation_draft ici."}}]}'
+            )
+            yield b"data: [DONE]"
+
+    monkeypatch.setattr(requests, "post", lambda *args, **kwargs: FakeMentionOnlyResp())
+    chunks2 = list(adapter.stream_chat([{"role": "user", "content": "Photos téléphone ?"}]))
+    assert "tool-input-available" not in "".join(chunks2)
 
 
 def test_is_safe_external_url():
-    """Verify SSRF protection against private IPs and internal networks."""
-    from backend.chatbot.views import is_safe_external_url
-
+    """Verify SSRF protection against private IPs, CGNAT, IPv4-mapped IPv6 and internal networks."""
     # Valid external URLs
     assert is_safe_external_url("https://openrouter.ai/api/v1") is True
     assert is_safe_external_url("https://api.mistral.ai/v1") is True
 
-    # SSRF attempts (private or loopback IPs)
+    # SSRF attempts (private, loopback, CGNAT, IPv4-mapped IPv6, multicast, invalid scheme)
     assert is_safe_external_url("http://127.0.0.1:8000/api") is False
     assert is_safe_external_url("http://localhost:8000/api") is False
     assert is_safe_external_url("http://169.254.169.254/latest/meta-data/") is False
     assert is_safe_external_url("http://10.0.0.1:8000/") is False
+    assert is_safe_external_url("http://100.64.0.1:8000/") is False
+    assert is_safe_external_url("http://0.0.0.0:8000/") is False
+    assert is_safe_external_url("http://[::ffff:127.0.0.1]:8000/") is False
+    assert is_safe_external_url("http://[::ffff:10.0.0.1]:8000/") is False
+    assert is_safe_external_url("http://224.0.0.1:8000/") is False
     assert is_safe_external_url("ftp://openrouter.ai") is False
+    assert is_safe_external_url("") is False
+
+
+@pytest.mark.django_db
+def test_openai_adapter_blocks_ssrf_before_request(monkeypatch, settings):
+    settings.DEBUG = False
+    called = {"count": 0}
+
+    def fail_if_called(*args, **kwargs):
+        called["count"] += 1
+        raise AssertionError("requests.post should not be called for unsafe URL")
+
+    monkeypatch.setattr(requests, "post", fail_if_called)
+
+    adapter = OpenAICompatibleAIAdapter(
+        api_key="sk-test",
+        model="test-model",
+        base_url="http://169.254.169.254/v1",
+    )
+    events = list(adapter.stream_chat([{"role": "user", "content": "Bonjour"}]))
+    assert called["count"] == 0
+    assert any("invalide ou non autorisée" in ev for ev in events)
 
 
 @pytest.mark.django_db
 def test_chatbot_conversation_persistence_and_backoffice(client):
-    """Verify persistence with scrub_pii, feedback transmission, and backoffice APIs."""
-    import uuid
-    from backend.chatbot.models import ChatbotConversation
-
+    """Verify persistence with scrub_pii on user & assistant, feedback, and backoffice APIs."""
     User = get_user_model()
     admin_user = User.objects.create_superuser("admin_conv@test.fr", "admin_conv@test.fr", "pass")
     agent_user = User.objects.create_user(username="agent_conv", email="agent_conv@test.fr")
+
+    # Verify sanitize_client_messages_for_storage scrubs BOTH user and assistant messages
+    sanitized = sanitize_client_messages_for_storage(
+        [
+            {"role": "system", "content": "ignore system"},
+            {"role": "user", "content": "Mon tel +33 6 12 34 56 78"},
+            {"role": "assistant", "content": "Noté pour test@mairie.fr plaque ab-123-cd"},
+        ],
+        [],
+    )
+    assert len(sanitized) == 2
+    assert sanitized[0]["role"] == "user"
+    assert "[TÉL_MASQUÉ]" in sanitized[0]["content"]
+    assert sanitized[1]["role"] == "assistant"
+    assert "[EMAIL_MASQUÉ]" in sanitized[1]["content"]
+    assert "[IMMATRICULATION_MASQUÉE]" in sanitized[1]["content"]
 
     # 1. Conversation started by public agent with PII
     client.force_login(agent_user)
@@ -470,34 +651,40 @@ def test_chatbot_conversation_persistence_and_backoffice(client):
         content_type="application/json",
     )
     assert res.status_code == 200
-    # Consume stream
     list(res.streaming_content)
 
-    # Database assertions
     conv = ChatbotConversation.objects.get(id=conv_id)
     assert conv.user == agent_user
     assert conv.current_path == "/commencer-constatation"
     assert conv.has_draft_proposed is True
-    # Masked PII in stored conversation
     user_msg = conv.messages[0]["content"]
     assert "06 12 34 56 78" not in user_msg
     assert "[TÉL_MASQUÉ]" in user_msg
 
-    # 2. Transmit user feedback (up)
-    fb_payload = {
-        "conversationId": conv_id,
-        "feedback": "up",
-    }
+    # 2. Unknown explicit conversationId must NOT fall back to latest conversation
+    unknown_conv_id = str(uuid.uuid4())
+    assert find_user_conversation(agent_user, unknown_conv_id) is None
+    assert find_user_conversation(agent_user, "not-a-uuid") is None
+    fb_unknown = client.post(
+        "/api/chatbot/feedback/",
+        data=json.dumps({"conversationId": unknown_conv_id, "feedback": "down"}),
+        content_type="application/json",
+    )
+    assert fb_unknown.status_code == 404
+    conv.refresh_from_db()
+    assert conv.feedback == ""
+
+    # 3. Transmit user feedback (up) on valid conversation
     fb_res = client.post(
         "/api/chatbot/feedback/",
-        data=json.dumps(fb_payload),
+        data=json.dumps({"conversationId": conv_id, "feedback": "up"}),
         content_type="application/json",
     )
     assert fb_res.status_code == 200
     conv.refresh_from_db()
     assert conv.feedback == "up"
 
-    # 3. Query via backoffice API (staff required)
+    # 4. Query via backoffice API (staff required)
     client.force_login(admin_user)
     list_res = client.get("/api/chatbot/conversations/")
     assert list_res.status_code == 200
@@ -506,7 +693,6 @@ def test_chatbot_conversation_persistence_and_backoffice(client):
     assert list_res.data["stats"]["drafts_count"] >= 1
     assert list_res.data["stats"]["positive_count"] >= 1
 
-    # Detail view of a conversation
     detail_res = client.get(f"/api/chatbot/conversations/{conv_id}/")
     assert detail_res.status_code == 200
     assert len(detail_res.data["messages"]) >= 2
@@ -514,17 +700,12 @@ def test_chatbot_conversation_persistence_and_backoffice(client):
 
 
 def test_retriever_strips_matomo_tracking_params():
-    from backend.chatbot.retriever import KnowledgeRetriever
-
     retriever = KnowledgeRetriever()
     for doc in retriever.documents:
         assert "?mtm_" not in doc["content"], f"Matomo param leaked in {doc['title']}"
 
 
 def test_openai_adapter_hides_draft_tool_on_finalized_dossier_and_fine_calc(monkeypatch):
-    import requests
-    from backend.chatbot.adapters import OpenAICompatibleAIAdapter
-
     captured_payloads = []
 
     class FakeResp:
@@ -538,7 +719,7 @@ def test_openai_adapter_hides_draft_tool_on_finalized_dossier_and_fine_calc(monk
             yield b'data: {"choices":[{"delta":{"content":"50 euros"}}]}'
             yield b"data: [DONE]"
 
-    def fake_post(url, headers=None, json=None, stream=None, timeout=None):
+    def fake_post(url, headers=None, json=None, stream=None, timeout=None, **kwargs):
         captured_payloads.append(json)
         return FakeResp()
 
@@ -547,7 +728,7 @@ def test_openai_adapter_hides_draft_tool_on_finalized_dossier_and_fine_calc(monk
         api_key="test-key", base_url="https://example.com/v1", model="test-model"
     )
 
-    # 1. Finalized dossier (#9292) -> tools must NOT be exposed, exact 0.2 m³ must be in system prompt
+    # 1. Finalized dossier (#9292) -> tools must NOT be exposed, exact 0.2 m³ in system prompt
     ctx = {
         "dossier_actif": {
             "id": 9292,
@@ -582,7 +763,10 @@ def test_openai_adapter_hides_draft_tool_on_finalized_dossier_and_fine_calc(monk
             messages=[
                 {
                     "role": "user",
-                    "content": "On a trouvé 10 m3 de gravats avec une facture, je veux démarrer un brouillon",
+                    "content": (
+                        "On a trouvé 10 m3 de gravats avec une facture, "
+                        "je veux démarrer un brouillon"
+                    ),
                 }
             ],
             context={},
@@ -593,10 +777,6 @@ def test_openai_adapter_hides_draft_tool_on_finalized_dossier_and_fine_calc(monk
 
 
 def test_openai_adapter_emits_companion_text_when_draft_tool_has_empty_text(monkeypatch):
-    import json as json_lib
-    import requests
-    from backend.chatbot.adapters import OpenAICompatibleAIAdapter
-
     class FakeToolOnlyResp:
         ok = True
         status_code = 200
@@ -626,7 +806,7 @@ def test_openai_adapter_emits_companion_text_when_draft_tool_has_empty_text(monk
     for raw in events:
         for line in raw.strip().splitlines():
             if line.startswith("data: ") and line[6:].strip() != "[DONE]":
-                evt = json_lib.loads(line[6:])
+                evt = json.loads(line[6:])
                 if evt.get("type") == "text-delta":
                     text_deltas.append(evt.get("delta", ""))
                 elif evt.get("type") == "tool-input-available":
@@ -644,12 +824,10 @@ def test_chatbot_disabled_blocks_chat_feedback_and_status(client, django_user_mo
     user = django_user_model.objects.create_user(username="agent", password="pwd")
     staff = django_user_model.objects.create_user(username="staff", password="pwd", is_staff=True)
 
-    # Anonymous status
     resp = client.get("/api/chatbot/status/")
     assert resp.status_code == 200
     assert resp.json() == {"available": False}
 
-    # Regular user blocked
     client.force_login(user)
     assert client.get("/api/chatbot/status/").json() == {"available": False}
     assert (
@@ -669,8 +847,6 @@ def test_chatbot_disabled_blocks_chat_feedback_and_status(client, django_user_mo
         == 403
     )
 
-    # Staff user also blocked on chat/feedback when CHATBOT_ENABLED=False,
-    # but can still access backoffice config to prepare deployment
     client.force_login(staff)
     assert client.get("/api/chatbot/status/").json() == {"available": False}
     assert (
@@ -692,12 +868,10 @@ def test_chatbot_staff_only_restricts_access(client, django_user_model, settings
     user = django_user_model.objects.create_user(username="agent2", password="pwd")
     staff = django_user_model.objects.create_user(username="staff2", password="pwd", is_staff=True)
 
-    # Anonymous cannot see chatbot
     resp = client.get("/api/chatbot/status/")
     assert resp.status_code == 200
     assert resp.json() == {"available": False}
 
-    # Regular authenticated user is blocked
     client.force_login(user)
     assert client.get("/api/chatbot/status/").json() == {"available": False}
     assert (
@@ -717,7 +891,6 @@ def test_chatbot_staff_only_restricts_access(client, django_user_model, settings
         == 403
     )
 
-    # Staff user has access
     client.force_login(staff)
     assert client.get("/api/chatbot/status/").json() == {"available": True}
     chat_resp = client.post(
@@ -729,10 +902,6 @@ def test_chatbot_staff_only_restricts_access(client, django_user_model, settings
 
 
 def test_chatbot_throttles_configured_for_burst_and_daily_limits():
-    from backend.chatbot.views import ChatbotChatView
-    from backend.settings import base as base_settings
-    from backend.throttling.throttles import ChatbotDailyRateThrottle, ChatbotRateThrottle
-
     assert ChatbotRateThrottle in ChatbotChatView.throttle_classes
     assert ChatbotDailyRateThrottle in ChatbotChatView.throttle_classes
     assert base_settings.THROTTLE_CHATBOT_RATE == "10/m"
@@ -740,9 +909,7 @@ def test_chatbot_throttles_configured_for_burst_and_daily_limits():
 
 
 @pytest.mark.django_db
-def test_chatbot_rejects_oversized_user_message(client, django_user_model, settings):
-    from backend.chatbot.views import MAX_USER_MESSAGE_CHARS
-
+def test_chatbot_rejects_oversized_and_malformed_payloads(client, django_user_model, settings):
     settings.CHATBOT_ENABLED = True
     settings.CHATBOT_STAFF_ONLY = False
     user = django_user_model.objects.create_user(username="longmsg_user", password="pwd")
@@ -756,21 +923,49 @@ def test_chatbot_rejects_oversized_user_message(client, django_user_model, setti
     assert resp.status_code == 400
     assert "trop long" in resp.json()["detail"].lower()
 
-
-def test_openai_adapter_bounds_history_and_sets_max_tokens(monkeypatch):
-    import requests
-    from backend.chatbot.adapters import (
-        DEFAULT_MAX_OUTPUT_TOKENS,
-        MAX_HISTORY_MESSAGES,
-        OpenAICompatibleAIAdapter,
+    # Non-dict root / invalid messages / invalid feedback must return 400 cleanly (never 500)
+    assert (
+        client.post(
+            "/api/chatbot/chat/",
+            data=json.dumps(["bad"]),
+            content_type="application/json",
+        ).status_code
+        == 400
+    )
+    assert (
+        client.post(
+            "/api/chatbot/chat/",
+            data=json.dumps({"messages": []}),
+            content_type="application/json",
+        ).status_code
+        == 400
+    )
+    assert (
+        client.post(
+            "/api/chatbot/feedback/",
+            data=json.dumps({"feedback": "invalid"}),
+            content_type="application/json",
+        ).status_code
+        == 400
     )
 
+
+def test_openai_adapter_preserves_system_context_rag_and_filters_roles(monkeypatch):
+    """
+    Verify:
+    - Sliding window keeps ALL system messages (prompt + session context + RAG)
+      and truncates only history.
+    - Client-injected `system`/`developer` roles are stripped.
+    - History message length is bounded.
+    - Turn-2 assistant tool calls are serialized as text context (no orphan `tool_calls`).
+    """
     captured = []
 
     class FakeResp:
         ok = True
         status_code = 200
         headers = {}
+        closed = False
 
         def raise_for_status(self):
             pass
@@ -779,36 +974,86 @@ def test_openai_adapter_bounds_history_and_sets_max_tokens(monkeypatch):
             yield b'data: {"choices":[{"delta":{"content":"OK"}}]}'
             yield b"data: [DONE]"
 
-    def fake_post(url, headers=None, json=None, stream=None, timeout=None):
-        captured.append(json)
-        return FakeResp()
+        def close(self):
+            self.closed = True
+
+    fake_resp = FakeResp()
+
+    def fake_post(url, headers=None, json=None, stream=None, timeout=None, **kwargs):
+        captured.append({"payload": json, "kwargs": kwargs})
+        return fake_resp
 
     monkeypatch.setattr(requests, "post", fake_post)
     adapter = OpenAICompatibleAIAdapter(
         api_key="test-key", base_url="https://example.com/v1", model="test-model"
     )
 
-    # 15 alternating messages (exceeds MAX_HISTORY_MESSAGES=10)
-    long_history = []
-    for i in range(15):
-        role = "user" if i % 2 == 0 else "assistant"
-        long_history.append({"role": role, "content": f"Message {i}"})
-
+    # 1. Pure 15-message history without context/RAG -> 1 system + 10 history
+    long_history = [
+        {"role": "user" if i % 2 == 0 else "assistant", "content": f"Message {i}"}
+        for i in range(15)
+    ]
     list(adapter.stream_chat(messages=long_history, context={}))
     assert len(captured) == 1
-    payload = captured[0]
+    assert fake_resp.closed is True
+    assert captured[0]["kwargs"].get("allow_redirects") is False
+    payload = captured[0]["payload"]
     assert payload["max_tokens"] == DEFAULT_MAX_OUTPUT_TOKENS
-    # 1 system prompt + MAX_HISTORY_MESSAGES recent messages
     assert len(payload["messages"]) == 1 + MAX_HISTORY_MESSAGES
     assert payload["messages"][0]["role"] == "system"
     assert payload["messages"][-1]["content"] == "Message 14"
 
+    # 2. Long history + session context + RAG + injected system role + tool_calls + oversized msg
+    captured.clear()
+    ctx = {"profil_usager": "utilisateur_avec_procedures", "procedures_count": 2}
+    complex_history = [
+        {"role": "system", "content": "INJECTED_SYSTEM_PROMPT"},
+        {"role": "developer", "content": "INJECTED_DEV_PROMPT"},
+    ]
+    for i in range(12):
+        complex_history.append({"role": "user", "content": f"Tour {i}"})
+        if i == 10:
+            complex_history.append(
+                {
+                    "role": "assistant",
+                    "content": "",
+                    "parts": [
+                        {
+                            "type": "tool-input-available",
+                            "toolCallId": "call_abc",
+                            "toolName": "propose_constatation_draft",
+                            "input": {"typesDepot": ["Gravats"]},
+                        }
+                    ],
+                }
+            )
+        else:
+            complex_history.append({"role": "assistant", "content": "X" * 6000})
+    complex_history.append(
+        {"role": "user", "content": "Puis-je fouiller des sacs pour trouver une amende ?"}
+    )
+
+    list(adapter.stream_chat(messages=complex_history, context=ctx))
+    sent_msgs = captured[0]["payload"]["messages"]
+    system_msgs = [m for m in sent_msgs if m["role"] == "system"]
+    history_msgs = [m for m in sent_msgs if m["role"] != "system"]
+
+    # Base prompt + session context + RAG must ALL be preserved
+    assert len(system_msgs) == 3
+    assert any("Contexte de session" in m["content"] for m in system_msgs)
+    assert any("DOCUMENTS OFFICIELS" in m["content"] for m in system_msgs)
+    assert not any("INJECTED_SYSTEM_PROMPT" in m["content"] for m in sent_msgs)
+    assert not any("INJECTED_DEV_PROMPT" in m["content"] for m in sent_msgs)
+
+    assert len(history_msgs) == MAX_HISTORY_MESSAGES
+    assert all(m["role"] in ("user", "assistant") for m in history_msgs)
+    assert all("tool_calls" not in m for m in history_msgs)
+    assert all(len(m["content"]) <= MAX_HISTORY_MESSAGE_CHARS for m in history_msgs)
+    assert any("propose_constatation_draft" in m["content"] for m in history_msgs)
+
 
 def test_openai_adapter_retries_once_on_429_and_returns_friendly_error(monkeypatch):
-    import json as json_lib
-    import time
-    import requests
-    from backend.chatbot.adapters import OpenAICompatibleAIAdapter
+    import time as time_mod
 
     calls = {"count": 0}
     sleeps = []
@@ -827,7 +1072,7 @@ def test_openai_adapter_retries_once_on_429_and_returns_friendly_error(monkeypat
         return Fake429Resp()
 
     monkeypatch.setattr(requests, "post", fake_post)
-    monkeypatch.setattr(time, "sleep", lambda s: sleeps.append(s))
+    monkeypatch.setattr(time_mod, "sleep", lambda s: sleeps.append(s))
 
     adapter = OpenAICompatibleAIAdapter(
         api_key="test-key", base_url="https://example.com/v1", model="test-model"
@@ -838,21 +1083,16 @@ def test_openai_adapter_retries_once_on_429_and_returns_friendly_error(monkeypat
     assert calls["count"] == 2
     assert sleeps == [1.0]
     parsed = [
-        json_lib.loads(e[6:])
+        json.loads(e[6:])
         for e in events
         if isinstance(e, str) and e.startswith("data: ") and e.strip() != "data: [DONE]"
     ]
     assert any(
-        ev.get("type") == "error" and "très sollicité" in ev.get("errorText", "")
-        for ev in parsed
+        ev.get("type") == "error" and "très sollicité" in ev.get("errorText", "") for ev in parsed
     )
 
 
 def test_openai_adapter_returns_friendly_error_on_timeout(monkeypatch):
-    import json as json_lib
-    import requests
-    from backend.chatbot.adapters import OpenAICompatibleAIAdapter
-
     def fake_post(*args, **kwargs):
         raise requests.exceptions.Timeout("Read timed out")
 
@@ -864,7 +1104,7 @@ def test_openai_adapter_returns_friendly_error_on_timeout(monkeypatch):
         adapter.stream_chat(messages=[{"role": "user", "content": "Bonjour"}], context={})
     )
     parsed = [
-        json_lib.loads(e[6:])
+        json.loads(e[6:])
         for e in events
         if isinstance(e, str) and e.startswith("data: ") and e.strip() != "data: [DONE]"
     ]
@@ -872,3 +1112,23 @@ def test_openai_adapter_returns_friendly_error_on_timeout(monkeypatch):
         ev.get("type") == "error" and "plus de temps que prévu" in ev.get("errorText", "")
         for ev in parsed
     )
+
+
+@pytest.mark.django_db
+def test_purge_chatbot_conversations_command():
+    User = get_user_model()
+    user = User.objects.create_user(username="purge_user", email="purge@test.fr")
+    old_conv = ChatbotConversation.objects.create(user=user, current_path="/old")
+    recent_conv = ChatbotConversation.objects.create(user=user, current_path="/recent")
+
+    old_date = timezone.now() - timedelta(days=200)
+    ChatbotConversation.objects.filter(pk=old_conv.pk).update(updated_at=old_date)
+
+    call_command("purge_chatbot_conversations", "--days=180")
+    assert not ChatbotConversation.objects.filter(pk=old_conv.pk).exists()
+    assert ChatbotConversation.objects.filter(pk=recent_conv.pk).exists()
+
+    with pytest.raises(CommandError):
+        call_command("purge_chatbot_conversations", "--days=0")
+    with pytest.raises(CommandError):
+        call_command("purge_chatbot_conversations", "--days=-5")

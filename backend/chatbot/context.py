@@ -1,13 +1,18 @@
 import re
 
-from backend.constatations.models import Constatation
+from backend.constatations.views import get_user_constatations_queryset
 
 # Regular expressions for scrubbing personally identifiable information (PII)
 EMAIL_REGEX = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b")
-PHONE_REGEX = re.compile(r"\b(?:(?:\+|00)33|0)\s*[1-9](?:[\s.-]*\d{2}){4}\b")
+PHONE_REGEX = re.compile(
+    r"(?<!\w)(?:\+33\s*(?:\(0\)\s*)?|0033\s*(?:\(0\)\s*)?|0)\s*[1-9](?:[\s.-]*\d{2}){4}(?!\d)"
+)
 SIRET_SIREN_REGEX = re.compile(r"\b\d{3}\s*\d{3}\s*\d{3}(?:\s*\d{5})?\b")
 IMMATRICULATION_REGEX = re.compile(
-    r"\b[A-Z]{2}[-\s]?\d{3}[-\s]?[A-Z]{2}\b|\b\d{1,4}[-\s]?[A-Z]{2,3}[-\s]?\d{2}\b"
+    r"\b[A-Z]{2}[-\s]?\d{3}[-\s]?[A-Z]{2}\b"
+    r"|\b\d{1,4}[-\s]?(?!(?-i:et|ou|au|du|de|en|le|la|un|des|les|"
+    r"par|sur|aux|ans|eur|kg|cm|mm|km|ha)\b)[A-Z]{2,3}[-\s]?\d{2}\b",
+    re.IGNORECASE,
 )
 
 
@@ -72,6 +77,63 @@ def _resolve_etape_metier(suivi, procedure):
     return "Période du contradictoire ou décision de poursuite à prendre"
 
 
+def _summarize_procedure(proc):
+    suivi = getattr(proc, "suivi_procedure", None)
+    return {
+        "id": proc.id,
+        "est_brouillon": proc.is_draft,
+        "etape_metier": _resolve_etape_metier(suivi, proc),
+        "volume_estime": (
+            f"{float(proc.volume_m3):g} m³"
+            if proc.volume_m3 is not None
+            else (proc.volume_depot or "Inconnu")
+        ),
+        "volume_m3": float(proc.volume_m3) if proc.volume_m3 is not None else None,
+        "types_depot": proc.types_depot or [],
+        "nature_terrain": proc.nature_terrain or ["non renseigné"],
+        "auteur_identifie": proc.auteur_identifie is True,
+        "statut_auteur": proc.statut_auteur
+        or ("Entreprise" if proc.entreprise_francaise else "Particulier"),
+        "ar_statut": getattr(suivi, "ar_statut", None) if suivi else None,
+        "ar_presentation_date": (
+            str(suivi.ar_presentation_date) if suivi and suivi.ar_presentation_date else None
+        ),
+        "decision_poursuite": getattr(suivi, "decision_poursuite", None) if suivi else None,
+        "montant_amende": (
+            float(suivi.montant_amende) if suivi and suivi.montant_amende is not None else None
+        ),
+        "dossier_archive": getattr(suivi, "dossier_archive", False) if suivi else False,
+    }
+
+
+def _sanitize_form_context(form_context):
+    if not isinstance(form_context, dict) or not form_context:
+        return None
+
+    safe_form_data = {}
+    if commune := form_context.get("commune"):
+        safe_form_data["commune"] = str(commune).strip()
+    if localisation := form_context.get("localisationDepot"):
+        safe_form_data["localisationDepot"] = scrub_pii(str(localisation).strip())
+    if form_context.get("volumeM3") is not None:
+        try:
+            safe_form_data["volumeM3"] = float(form_context["volumeM3"])
+        except (ValueError, TypeError):
+            pass
+    elif volume_depot := form_context.get("volumeDepot"):
+        safe_form_data["volumeDepot"] = str(volume_depot)
+    if isinstance(types := form_context.get("typesDepot"), list):
+        safe_form_data["typesDepot"] = [str(t) for t in types if t]
+    if isinstance(terrain := form_context.get("natureTerrain"), list):
+        safe_form_data["natureTerrain"] = [str(t) for t in terrain if t]
+    if isinstance(form_context.get("auteurIdentifie"), bool):
+        safe_form_data["auteurIdentifie"] = form_context["auteurIdentifie"]
+    if precisions := form_context.get("precisionsDepot"):
+        safe_form_data["precisionsDepot"] = scrub_pii(str(precisions).strip())
+
+    return safe_form_data
+
+
 def build_safe_user_context(user, current_path="", form_context=None):
     """
     Build a strictly anonymized and safe (Zero-PII) context dictionary
@@ -86,53 +148,28 @@ def build_safe_user_context(user, current_path="", form_context=None):
             "dossiers": [],
         }
 
-    procedures_qs = Constatation.objects.filter(user=user).select_related("suivi_procedure")
+    procedures_qs = get_user_constatations_queryset(user).select_related("suivi_procedure")
     procedures_count = procedures_qs.count()
 
     # Detect the ID of an active procedure from the route
-    # e.g., /suivi-procedure/14 or /constatation/14
-    active_id_match = re.search(r"/(?:suivi-procedure|constatation)/(\d+)", current_path or "")
+    # e.g., /suivi-procedure/14, /constatation/14, or /constatation-fin/14
+    active_id_match = re.search(
+        r"/(?:suivi-procedure|constatation(?:-fin)?)/(\d+)", current_path or ""
+    )
     active_procedure_id = int(active_id_match.group(1)) if active_id_match else None
 
-    # Extract up to 5 most recent procedures
     recent_procedures = list(procedures_qs.order_by("-id")[:5])
+    dossiers_summary = [_summarize_procedure(proc) for proc in recent_procedures]
 
-    dossiers_summary = []
     dossier_actif_summary = None
-
-    for proc in recent_procedures:
-        suivi = getattr(proc, "suivi_procedure", None)
-        etape_metier = _resolve_etape_metier(suivi, proc)
-
-        item = {
-            "id": proc.id,
-            "est_brouillon": proc.is_draft,
-            "etape_metier": etape_metier,
-            "volume_estime": (
-                f"{float(proc.volume_m3):g} m³"
-                if proc.volume_m3 is not None
-                else (proc.volume_depot or "Inconnu")
-            ),
-            "volume_m3": float(proc.volume_m3) if proc.volume_m3 is not None else None,
-            "types_depot": proc.types_depot or [],
-            "nature_terrain": proc.nature_terrain or ["non renseigné"],
-            "auteur_identifie": proc.auteur_identifie is True,
-            "statut_auteur": proc.statut_auteur
-            or ("Entreprise" if proc.entreprise_francaise else "Particulier"),
-            "ar_statut": getattr(suivi, "ar_statut", None) if suivi else None,
-            "ar_presentation_date": (
-                str(suivi.ar_presentation_date) if suivi and suivi.ar_presentation_date else None
-            ),
-            "decision_poursuite": getattr(suivi, "decision_poursuite", None) if suivi else None,
-            "montant_amende": (
-                float(suivi.montant_amende) if suivi and suivi.montant_amende is not None else None
-            ),
-            "dossier_archive": getattr(suivi, "dossier_archive", False) if suivi else False,
-        }
-
-        dossiers_summary.append(item)
-        if active_procedure_id and proc.id == active_procedure_id:
-            dossier_actif_summary = item
+    if active_procedure_id:
+        dossier_actif_summary = next(
+            (item for item in dossiers_summary if item["id"] == active_procedure_id), None
+        )
+        if dossier_actif_summary is None:
+            active_proc = procedures_qs.filter(id=active_procedure_id).first()
+            if active_proc is not None:
+                dossier_actif_summary = _summarize_procedure(active_proc)
 
     profil_usager = (
         "primo_utilisateur_sans_procedure"
@@ -140,38 +177,12 @@ def build_safe_user_context(user, current_path="", form_context=None):
         else "utilisateur_avec_procedures"
     )
 
-    # Clean and strictly sanitize form data (Zero-PII)
-    safe_form_data = None
-    if isinstance(form_context, dict) and form_context:
-        safe_form_data = {}
-        if commune := form_context.get("commune"):
-            safe_form_data["commune"] = str(commune).strip()
-        if localisation := form_context.get("localisationDepot"):
-            safe_form_data["localisationDepot"] = scrub_pii(str(localisation).strip())
-        if form_context.get("volumeM3") is not None:
-            try:
-                safe_form_data["volumeM3"] = float(form_context["volumeM3"])
-            except (ValueError, TypeError):
-                pass
-        elif volume_depot := form_context.get("volumeDepot"):
-            safe_form_data["volumeDepot"] = str(volume_depot)
-        if types := form_context.get("typesDepot"):
-            if isinstance(types, list):
-                safe_form_data["typesDepot"] = [str(t) for t in types if t]
-        if terrain := form_context.get("natureTerrain"):
-            if isinstance(terrain, list):
-                safe_form_data["natureTerrain"] = [str(t) for t in terrain if t]
-        if isinstance(form_context.get("auteurIdentifie"), bool):
-            safe_form_data["auteurIdentifie"] = form_context["auteurIdentifie"]
-        if precisions := form_context.get("precisionsDepot"):
-            safe_form_data["precisionsDepot"] = scrub_pii(str(precisions).strip())
-
     return {
         "is_authenticated": True,
         "profil_usager": profil_usager,
         "procedures_count": procedures_count,
         "current_path": current_path,
-        "form_context": safe_form_data,
+        "form_context": _sanitize_form_context(form_context),
         "dossier_actif": dossier_actif_summary,
         "dossiers_recents": dossiers_summary,
     }

@@ -42,3 +42,8 @@ class ChatbotConversationAdmin(admin.ModelAdmin):
     list_filter = ("has_draft_proposed", "feedback", "created_at")
     search_fields = ("user__email", "user__first_name", "user__last_name", "current_path")
     readonly_fields = ("id", "created_at", "updated_at")
+    raw_id_fields = ("user",)
+    list_per_page = 25
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).select_related("user")

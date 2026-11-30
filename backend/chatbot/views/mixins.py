@@ -1,5 +1,6 @@
 from rest_framework.authentication import SessionAuthentication
 from rest_framework.permissions import IsAdminUser, IsAuthenticated
+
 from backend.chatbot.permissions import CanAccessChatbot
 
 

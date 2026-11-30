@@ -246,5 +246,3 @@ if CELLAR_HOST and CELLAR_KEY_ID and CELLAR_KEY_SECRET and CELLAR_MEDIA_BUCKET_N
 # Chatbot AI Configuration
 CHATBOT_ENABLED = env.bool("CHATBOT_ENABLED", default=False)
 CHATBOT_STAFF_ONLY = env.bool("CHATBOT_STAFF_ONLY", default=False)
-# Le mode debug des agents IA est TOUJOURS désactivé en production (zero leak PII/tokens)
-AI_DEBUG = False

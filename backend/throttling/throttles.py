@@ -26,8 +26,6 @@ class BaseRateThrottle(AnonRateThrottle):
         return f"{self.cache_key_prefix}_{client_ip}"
 
 
-
-
 class SafeRateThrottle(BaseRateThrottle):
     """
     Throttle class for read-only requests (GET, HEAD, OPTIONS).
@@ -86,4 +84,3 @@ class ChatbotDailyRateThrottle(BaseUserRateThrottle):
 
     rate = getattr(settings, "THROTTLE_CHATBOT_DAILY_RATE", "50/d")
     cache_key_prefix = "chatbot_daily_throttle"
-

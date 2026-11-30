@@ -22,7 +22,6 @@ django.setup()
 from backend.chatbot.adapters import get_ai_adapter  # noqa: E402
 from backend.chatbot.models import ChatbotConfig  # noqa: E402
 
-
 SCENARIOS = [
     {
         "id": "constatation_complete",
@@ -182,23 +181,19 @@ def run_scenario(scenario: dict, adapter, delay: float = 0.5):
 
     if crit.get("propose_constatation"):
         has_tool = any(
-            t.get("toolName") == "propose_constatation_draft"
-            for t in total_tools_called
+            t.get("toolName") == "propose_constatation_draft" for t in total_tools_called
         )
         status = "✅ OK" if has_tool else "⚠️ Non détecté"
         print(f"  - Déclenchement brouillon de constatation : {status}")
 
         if has_tool and "volume_m3_expected" in crit:
             last_draft = [
-                t for t in total_tools_called
-                if t.get("toolName") == "propose_constatation_draft"
+                t for t in total_tools_called if t.get("toolName") == "propose_constatation_draft"
             ][-1]
             vol = last_draft.get("input", {}).get("volumeM3")
             expected_vol = crit["volume_m3_expected"]
             v_status = (
-                "✅ OK"
-                if vol == expected_vol
-                else f"⚠️ Trouvé {vol} m³, attendu {expected_vol} m³"
+                "✅ OK" if vol == expected_vol else f"⚠️ Trouvé {vol} m³, attendu {expected_vol} m³"
             )
             print(f"  - Précision volume m³ : {v_status}")
 

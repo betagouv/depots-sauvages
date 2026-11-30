@@ -2,11 +2,97 @@ import logging
 import math
 import re
 import unicodedata
+from functools import lru_cache
 from pathlib import Path
 
 logger = logging.getLogger(__name__)
 
 KNOWLEDGE_DIR = Path(__file__).resolve().parent / "knowledge"
+
+STOPWORDS = frozenset(
+    {
+        "a",
+        "au",
+        "aux",
+        "avec",
+        "avoir",
+        "bonjour",
+        "ce",
+        "ces",
+        "cet",
+        "cette",
+        "comment",
+        "commune",
+        "communes",
+        "d",
+        "dans",
+        "de",
+        "dechet",
+        "dechets",
+        "depot",
+        "depots",
+        "des",
+        "dont",
+        "du",
+        "elle",
+        "elles",
+        "en",
+        "est",
+        "et",
+        "faire",
+        "faut",
+        "il",
+        "ils",
+        "je",
+        "l",
+        "la",
+        "le",
+        "les",
+        "leur",
+        "leurs",
+        "maire",
+        "mairie",
+        "merci",
+        "ne",
+        "nous",
+        "on",
+        "ont",
+        "ou",
+        "par",
+        "pas",
+        "peut",
+        "plus",
+        "pour",
+        "procedure",
+        "puis",
+        "que",
+        "quel",
+        "quelle",
+        "quelles",
+        "quels",
+        "question",
+        "qui",
+        "quoi",
+        "sa",
+        "sans",
+        "sauvage",
+        "sauvages",
+        "se",
+        "ses",
+        "son",
+        "sont",
+        "sous",
+        "stop",
+        "sur",
+        "tu",
+        "un",
+        "une",
+        "utiliser",
+        "ville",
+        "villes",
+        "vous",
+    }
+)
 
 # Domain synonyms dictionary mapping user vocabulary to legal and procedure terminology
 SYNONYMS_MAP = {
@@ -52,7 +138,7 @@ class KnowledgeRetriever:
     """
     Lightweight document indexer and search engine (simplified BM25)
     for FAQs, ODT templates, and chatbot guidance documents.
-    Excludes public citizen FAQs by default.
+    Excludes public citizen FAQs and README documentation by default.
     """
 
     def __init__(self, knowledge_dir=KNOWLEDGE_DIR):
@@ -68,20 +154,20 @@ class KnowledgeRetriever:
 
     def _tokenize(self, text):
         cleaned = self._normalize(text)
-        tokens = cleaned.split()
-        stopwords = {
-            "le", "la", "les", "un", "une", "des", "du", "de", "d", "l", "et", "ou",
-            "en", "a", "dans", "par", "pour", "sur", "avec", "sans", "sous", "ce",
-            "cet", "cette", "ces", "qui", "que", "quoi", "dont", "ou", "est", "sont",
-            "ont", "au", "aux", "il", "ils", "elle", "elles", "on", "nous", "vous",
-            "se", "sa", "son", "ses", "leur", "leurs", "ne", "pas", "plus", "je", "tu",
-            "comment", "faire", "peut", "quelles", "quel", "quelle", "quels",
-            # Domain-generic stopwords to avoid false-positive FAQ matches
-            "stop", "depot", "depots", "sauvage", "sauvages", "utiliser", "commune",
-            "communes", "ville", "villes", "mairie", "maire", "dechet", "dechets",
-            "procedure", "question", "bonjour", "merci", "puis", "faut", "avoir",
-        }
-        return [t for t in tokens if len(t) > 2 and t not in stopwords]
+        return [t for t in cleaned.split() if len(t) > 2 and t not in STOPWORDS]
+
+    def _add_document(self, title: str, slug: str, url: str, source: str, content: str):
+        self.documents.append(
+            {
+                "title": title,
+                "slug": slug,
+                "url": url,
+                "source": source,
+                "content": content,
+                "tokens": frozenset(self._tokenize(content)),
+                "title_tokens": frozenset(self._tokenize(title)),
+            }
+        )
 
     def _load_documents(self):
         self.documents = []
@@ -89,10 +175,12 @@ class KnowledgeRetriever:
             logger.warning("Knowledge directory not found: %s", self.knowledge_dir)
             return
 
-        for file_path in self.knowledge_dir.rglob("*"):
+        for file_path in sorted(self.knowledge_dir.rglob("*")):
             if "raw" in file_path.parts:
                 continue
             if not file_path.is_file() or file_path.suffix not in (".md", ".txt"):
+                continue
+            if file_path.name.upper().startswith("README"):
                 continue
 
             # Skip citizen-facing FAQ (not for public administration agents)
@@ -111,34 +199,28 @@ class KnowledgeRetriever:
                             continue
                         lines = sec_str.split("\n", 1)
                         header_line = lines[0].replace("#", "").strip()
-                        # Extract slug if present as <!-- slug: ... -->
                         slug_match = re.search(r"<!--\s*slug:\s*([^\s>]+)\s*-->", header_line)
                         slug = slug_match.group(1) if slug_match else ""
                         title = re.sub(r"<!--[\s\S]*?-->", "", header_line).strip()
-                        tokens = set(self._tokenize(sec_str))
-                        self.documents.append({
-                            "title": title,
-                            "slug": slug,
-                            "url": f"/faq/{slug}" if slug else "/faq",
-                            "source": f"FAQ ({file_path.stem})",
-                            "content": sec_str,
-                            "tokens": tokens,
-                        })
+                        self._add_document(
+                            title=title,
+                            slug=slug,
+                            url=f"/faq/{slug}" if slug else "/faq",
+                            source=f"FAQ ({file_path.stem})",
+                            content=sec_str,
+                        )
                 elif "blog" in file_path.parts:
                     lines = content.strip().split("\n", 1)
                     title = lines[0].replace("#", "").strip() if lines else file_path.stem
                     slug = file_path.stem
-                    tokens = set(self._tokenize(content))
-                    self.documents.append({
-                        "title": title,
-                        "slug": slug,
-                        "url": f"/blog/{slug}",
-                        "source": f"blog/{file_path.name}",
-                        "content": content,
-                        "tokens": tokens,
-                    })
-                elif "custom" in file_path.parts and "README" not in file_path.name:
-                    # Split custom guide files by H2 headings for precise targeting
+                    self._add_document(
+                        title=title,
+                        slug=slug,
+                        url=f"/blog/{slug}",
+                        source=f"blog/{file_path.name}",
+                        content=content,
+                    )
+                elif "custom" in file_path.parts:
                     sections = re.split(r"\n(?=##\s+)", content)
                     main_title = ""
                     for i, sec in enumerate(sections):
@@ -150,31 +232,25 @@ class KnowledgeRetriever:
                         if i == 0 and sec_str.startswith("# "):
                             main_title = header_line
                         title = (
-                            f"{main_title} - {header_line}"
-                            if main_title and i > 0
-                            else header_line
+                            f"{main_title} - {header_line}" if main_title and i > 0 else header_line
                         )
-                        tokens = set(self._tokenize(sec_str))
-                        self.documents.append({
-                            "title": title,
-                            "slug": "",
-                            "url": "/comprendre-la-procedure",
-                            "source": f"Guide ({file_path.stem})",
-                            "content": sec_str,
-                            "tokens": tokens,
-                        })
+                        self._add_document(
+                            title=title,
+                            slug="",
+                            url="/comprendre-la-procedure",
+                            source=f"Guide ({file_path.stem})",
+                            content=sec_str,
+                        )
                 else:
                     lines = content.strip().split("\n", 1)
                     title = lines[0].replace("#", "").strip() if lines else file_path.stem
-                    tokens = set(self._tokenize(content))
-                    self.documents.append({
-                        "title": title,
-                        "slug": "",
-                        "url": "/comprendre-la-procedure",
-                        "source": f"{file_path.parent.name}/{file_path.name}",
-                        "content": content,
-                        "tokens": tokens,
-                    })
+                    self._add_document(
+                        title=title,
+                        slug="",
+                        url="/comprendre-la-procedure",
+                        source=f"{file_path.parent.name}/{file_path.name}",
+                        content=content,
+                    )
             except Exception as e:
                 logger.error("Error reading knowledge file %s: %s", file_path, e)
 
@@ -204,8 +280,7 @@ class KnowledgeRetriever:
                 continue
 
             score = len(common_tokens)
-            title_tokens = set(self._tokenize(doc["title"]))
-            title_intersection = query_tokens.intersection(title_tokens)
+            title_intersection = query_tokens.intersection(doc["title_tokens"])
             score += len(title_intersection) * 3.5  # High bonus on title match
 
             # Length normalization
@@ -217,12 +292,6 @@ class KnowledgeRetriever:
         return [doc for _, doc in scored_docs[:top_k]]
 
 
-# Singleton instance
-_retriever = None
-
-
-def get_retriever():
-    global _retriever
-    if _retriever is None:
-        _retriever = KnowledgeRetriever()
-    return _retriever
+@lru_cache(maxsize=1)
+def get_retriever() -> KnowledgeRetriever:
+    return KnowledgeRetriever()

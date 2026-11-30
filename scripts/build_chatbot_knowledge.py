@@ -3,8 +3,14 @@
 Documentation extraction and structuring script for the Stop Dépôt Sauvage Chatbot.
 
 Handled sources:
-1. Official ODT templates (backend/doc_maker/doc_templates/*.odt) -> Markdown
-2. FAQs and Blog articles (extracted from Scalingo prod dump) -> Structured Markdown
+1. Official ODT templates (backend/doc_maker/doc_templates/*.odt) -> knowledge/modeles/*.md
+2. FAQs and Blog articles (knowledge/raw/prod_dump_faq_blog.json) -> knowledge/faq/*.md & blog/*.md
+
+Preserves hand-authored guides in knowledge/custom/*.md.
+See backend/chatbot/knowledge/README.md for full maintenance instructions.
+
+Usage:
+    pipenv run python scripts/build_chatbot_knowledge.py
 """
 
 import json
@@ -41,17 +47,12 @@ def html_to_markdown(html_text: str) -> str:
     text = re.sub(r"<strong[^>]*>(.*?)</strong>", r"**\1**", text, flags=re.DOTALL)
     text = re.sub(r"<em[^>]*>(.*?)</em>", r"*\1*", text, flags=re.DOTALL)
     # Links: [text](href)
-    text = re.sub(
-        r'<a\s+[^>]*href="([^"]+)"[^>]*>(.*?)</a>', r"[\2](\1)", text, flags=re.DOTALL
-    )
+    text = re.sub(r'<a\s+[^>]*href="([^"]+)"[^>]*>(.*?)</a>', r"[\2](\1)", text, flags=re.DOTALL)
     # Strip remaining HTML tags
     text = re.sub(r"<[^>]+>", "", text)
     # Decode basic entities
     text = (
-        text.replace("&nbsp;", " ")
-        .replace("&amp;", "&")
-        .replace("&lt;", "<")
-        .replace("&gt;", ">")
+        text.replace("&nbsp;", " ").replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">")
     )
     # Clean up excessive newlines & trailing spaces
     text = re.sub(r"\n{3,}", "\n\n", text)
@@ -135,15 +136,10 @@ def process_dump_data():
             continue
 
         if cat_slug not in faq_by_category:
-            faq_by_category[cat_slug] = {
-                "title": category_title,
-                "items": []
-            }
-        faq_by_category[cat_slug]["items"].append({
-            "question": question,
-            "answer": answer,
-            "slug": fields.get("slug", "")
-        })
+            faq_by_category[cat_slug] = {"title": category_title, "items": []}
+        faq_by_category[cat_slug]["items"].append(
+            {"question": question, "answer": answer, "slug": fields.get("slug", "")}
+        )
 
     faq_dir = KNOWLEDGE_DIR / "faq"
     faq_dir.mkdir(parents=True, exist_ok=True)
@@ -152,7 +148,7 @@ def process_dump_data():
         with open(file_path, "w", encoding="utf-8") as f:
             f.write(f"# FAQ - {cat_data['title']}\n\n")
             for item in cat_data["items"]:
-                slug_attr = f" <!-- slug: {item['slug']} -->" if item.get('slug') else ""
+                slug_attr = f" <!-- slug: {item['slug']} -->" if item.get("slug") else ""
                 f.write(f"## {item['question']}{slug_attr}\n\n")
                 f.write(f"{item['answer']}\n\n---\n\n")
         print(f"Généré FAQ: {file_path.name} ({len(cat_data['items'])} Q/R)")

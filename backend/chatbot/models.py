@@ -1,9 +1,11 @@
 import json
 import logging
 import uuid
+from functools import lru_cache
 from pathlib import Path
 
 from django.conf import settings
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from solo.models import SingletonModel
 
@@ -11,8 +13,13 @@ logger = logging.getLogger(__name__)
 
 FIXTURE_PATH = Path(__file__).resolve().parent / "fixtures" / "chatbot_config.json"
 
+MIN_LLM_TIMEOUT = 5
+MAX_LLM_TIMEOUT = 25
+DEFAULT_LLM_TIMEOUT = 25
 
-def get_default_system_prompt():
+
+@lru_cache(maxsize=1)
+def get_default_system_prompt() -> str:
     try:
         if FIXTURE_PATH.exists():
             data = json.loads(FIXTURE_PATH.read_text(encoding="utf-8"))
@@ -64,9 +71,10 @@ class ChatbotConfig(SingletonModel):
         help_text="URL personnalisée (si vide, l'URL officielle du provider sera utilisée).",
     )
     timeout = models.PositiveIntegerField(
-        default=40,
+        default=DEFAULT_LLM_TIMEOUT,
+        validators=[MinValueValidator(MIN_LLM_TIMEOUT), MaxValueValidator(MAX_LLM_TIMEOUT)],
         verbose_name="Timeout (secondes)",
-        help_text="Délai maximum d'attente d'une réponse de l'API LLM.",
+        help_text="Délai maximum d'attente d'une réponse de l'API LLM (5 à 25 secondes).",
     )
     system_prompt = models.TextField(
         default="",

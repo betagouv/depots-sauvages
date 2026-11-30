@@ -127,5 +127,3 @@ DATA_UPLOAD_MAX_MEMORY_SIZE = env.int("DATA_UPLOAD_MAX_MEMORY_SIZE", default=262
 # Chatbot AI Configuration
 CHATBOT_ENABLED = env.bool("CHATBOT_ENABLED", default=True)
 CHATBOT_STAFF_ONLY = env.bool("CHATBOT_STAFF_ONLY", default=False)
-# Le mode debug des agents IA est configurable en local (désactivé par défaut en base.py, forcé à False en prod)
-AI_DEBUG = env.bool("AI_DEBUG", default=False)
