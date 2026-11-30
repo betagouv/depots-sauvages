@@ -1,0 +1,149 @@
+import logging
+from django.http import StreamingHttpResponse
+from rest_framework import status
+from rest_framework.authentication import SessionAuthentication
+from rest_framework.permissions import AllowAny
+from rest_framework.response import Response
+from rest_framework.views import APIView
+from backend.chatbot.adapters import get_ai_adapter
+from backend.chatbot.context import build_safe_user_context
+from backend.chatbot.permissions import is_chatbot_available_for_user
+from backend.chatbot.services import (
+    MAX_USER_MESSAGE_CHARS,
+    apply_conversation_feedback,
+    find_user_conversation,
+    get_last_user_message_text,
+    persist_sse_stream,
+    resolve_or_create_conversation,
+    sanitize_client_messages_for_storage,
+)
+from backend.chatbot.views.mixins import ChatbotAuthMixin
+from backend.throttling.throttles import ChatbotDailyRateThrottle, ChatbotRateThrottle
+
+logger = logging.getLogger(__name__)
+
+
+class ChatbotStatusView(APIView):
+    """
+    Indique au frontend si le chatbot est disponible pour l'utilisateur courant.
+    Ne divulgue pas l'état interne de CHATBOT_STAFF_ONLY.
+    """
+
+    authentication_classes = [SessionAuthentication]
+    permission_classes = [AllowAny]
+
+    def get(self, request):
+        return Response(
+            {"available": is_chatbot_available_for_user(request.user)},
+            status=status.HTTP_200_OK,
+        )
+
+
+class ChatbotChatView(ChatbotAuthMixin, APIView):
+    """
+    Streaming conversation endpoint for the chatbot.
+    Reserved for authenticated users (IsAuthenticated) with Server-Sent Events (SSE).
+    Builds a strictly anonymized (Zero-PII) context and persists sanitized conversations.
+    """
+
+    throttle_classes = [ChatbotRateThrottle, ChatbotDailyRateThrottle]
+
+    def post(self, request, *args, **kwargs):
+        data = request.data
+        messages = data.get("messages", [])
+
+        # Guardrail: reject oversized user messages before calling the LLM
+        if len(get_last_user_message_text(messages)) > MAX_USER_MESSAGE_CHARS:
+            return Response(
+                {
+                    "detail": (
+                        f"Votre message est trop long "
+                        f"(maximum {MAX_USER_MESSAGE_CHARS} caractères)."
+                    )
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        raw_client_context = (
+            data.get("context", {}) if isinstance(data.get("context"), dict) else {}
+        )
+        current_path = raw_client_context.get("currentPath", "")
+        form_context = raw_client_context.get("formContext")
+        raw_conv_id = (
+            raw_client_context.get("conversationId")
+            or data.get("conversationId")
+            or data.get("id")
+        )
+
+        # Resolve and persist initial client messages (Zero-PII scrubbed)
+        conversation = None
+        try:
+            conversation = resolve_or_create_conversation(
+                request.user, raw_conv_id, current_path
+            )
+            conversation.messages = sanitize_client_messages_for_storage(
+                messages, conversation.messages or []
+            )
+            conversation.save(update_fields=["messages", "current_path", "updated_at"])
+        except Exception as e:
+            logger.warning("Could not initialize ChatbotConversation: %s", e)
+
+        safe_context = build_safe_user_context(
+            user=request.user, current_path=current_path, form_context=form_context
+        )
+
+        adapter = get_ai_adapter()
+
+        try:
+            raw_stream_gen = adapter.stream_chat(messages=messages, context=safe_context)
+            response = StreamingHttpResponse(
+                persist_sse_stream(raw_stream_gen, conversation),
+                content_type="text/event-stream; charset=utf-8",
+            )
+            response["Cache-Control"] = "no-cache, no-transform"
+            response["X-Accel-Buffering"] = "no"
+            if conversation:
+                response["X-Conversation-Id"] = str(conversation.id)
+            return response
+        except Exception as e:
+            logger.exception("Error executing chatbot stream: %s", e)
+            return Response(
+                {"error": "An error occurred while communicating with the chatbot."},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            )
+
+
+class ChatbotFeedbackView(ChatbotAuthMixin, APIView):
+    """
+    Permet à l'utilisateur connecté d'enregistrer une appréciation (up / down)
+    sur un message de l'assistant dans sa conversation active.
+    """
+
+    def post(self, request):
+        data = request.data or {}
+        feedback_val = data.get("feedback", "")
+
+        if feedback_val not in ("up", "down", ""):
+            return Response(
+                {"error": "Valeur de feedback invalide."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        conv = find_user_conversation(request.user, data.get("conversationId"))
+        if not conv:
+            return Response(
+                {"error": "Conversation introuvable."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        apply_conversation_feedback(
+            conv,
+            feedback_val=feedback_val,
+            message_id=data.get("messageId"),
+            message_index=data.get("messageIndex"),
+        )
+
+        return Response(
+            {"success": True, "conversationId": str(conv.id), "feedback": conv.feedback},
+            status=status.HTTP_200_OK,
+        )
