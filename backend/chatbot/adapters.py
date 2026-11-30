@@ -17,8 +17,10 @@ TOOL_PROPOSE_CONSTATATION_DRAFT = {
     "function": {
         "name": "propose_constatation_draft",
         "description": (
-            "Propose à l'utilisateur de pré-remplir un brouillon de constatation "
-            "sur Stop Dépôt Sauvage."
+            "Propose à l'utilisateur de pré-remplir un NOUVEAU brouillon de constatation "
+            "sur Stop Dépôt Sauvage. UNIQUEMENT pour créer un nouveau constat de dépôt "
+            "concret avec auteur identifiable. NE JAMAIS appeler cet outil pour calculer "
+            "ou estimer une amende administrative, ni sur un dossier déjà créé."
         ),
         "parameters": {
             "type": "object",
@@ -279,10 +281,24 @@ class OpenAICompatibleAIAdapter(BaseAIAdapter):
             if current_path := context.get("current_path") or context.get("currentPath"):
                 ctx_desc.append(f"Page active : {current_path}")
             if dossier_actif := context.get("dossier_actif"):
+                vol_m3 = dossier_actif.get("volume_m3")
+                vol_label = (
+                    f"{float(vol_m3):g} m³"
+                    if vol_m3 is not None
+                    else dossier_actif.get("volume_estime", "Inconnu")
+                )
+                types_list = dossier_actif.get("types_depot") or []
+                types_label = ", ".join(types_list) if types_list else "non précisés"
+                statut_auteur = dossier_actif.get("statut_auteur") or "non précisé"
+                etat_dossier = (
+                    "brouillon" if dossier_actif.get("est_brouillon") else "dossier enregistré"
+                )
                 ctx_desc.append(
-                    f"Dossier consulté à l'écran #{dossier_actif.get('id')} : "
+                    f"Dossier consulté à l'écran #{dossier_actif.get('id')} ({etat_dossier}) : "
                     f"étape '{dossier_actif.get('etape_metier')}', "
-                    f"volume {dossier_actif.get('volume_estime')}, "
+                    f"volume exact : {vol_label}, "
+                    f"déchets : {types_label}, "
+                    f"statut auteur : {statut_auteur}, "
                     f"auteur identifié : {dossier_actif.get('auteur_identifie')}, "
                     f"statut AR : {dossier_actif.get('ar_statut')}"
                 )
@@ -443,13 +459,37 @@ class OpenAICompatibleAIAdapter(BaseAIAdapter):
         while openai_messages and openai_messages[-1].get("role") == "assistant":
             openai_messages.pop()
 
+        # Do not expose propose_constatation_draft when viewing a finalized dossier
+        # or when the user is asking for a fine calculation rather than a new draft.
+        allow_draft_tool = True
+        if isinstance(context, dict):
+            dossier_actif_ctx = context.get("dossier_actif")
+            if isinstance(dossier_actif_ctx, dict) and dossier_actif_ctx.get("est_brouillon") is False:
+                allow_draft_tool = False
+
+        last_q_low = next(
+            (
+                str(m.get("content", "")).lower()
+                for m in reversed(openai_messages)
+                if m.get("role") == "user"
+            ),
+            "",
+        )
+        fine_calc_keywords = ("amende", "calcul", "tarif", "barème", "bareme", "formule", "montant")
+        draft_explicit_keywords = ("brouillon", "pré-remplir", "preremplir", "nouveau constat", "démarrer une constatation")
+        if any(k in last_q_low for k in fine_calc_keywords) and not any(
+            k in last_q_low for k in draft_explicit_keywords
+        ):
+            allow_draft_tool = False
+
         payload = {
             "model": self.model,
             "messages": openai_messages,
-            "tools": [TOOL_PROPOSE_CONSTATATION_DRAFT],
-            "tool_choice": "auto",
             "stream": True,
         }
+        if allow_draft_tool:
+            payload["tools"] = [TOOL_PROPOSE_CONSTATATION_DRAFT]
+            payload["tool_choice"] = "auto"
 
         if self.debug_mode:
             logger.info(
@@ -544,6 +584,21 @@ class OpenAICompatibleAIAdapter(BaseAIAdapter):
             except Exception as e:
                 logger.warning("Error decoding LLM chunk: %s", e)
                 continue
+
+        if (
+            accumulated_tool_call
+            and accumulated_tool_call.get("name") == "propose_constatation_draft"
+            and not "".join(accumulated_text_chunks).strip()
+        ):
+            companion_text = (
+                "J'ai pré-rempli les informations de votre constatation ci-dessous. "
+                "Vous pouvez les vérifier et lancer votre dossier via "
+                "[**Démarrer une constatation**](/demarrer-constatation)."
+            )
+            accumulated_text_chunks.append(companion_text)
+            yield sse_event(
+                {"type": "text-delta", "id": text_id, "delta": companion_text}
+            )
 
         yield sse_event({"type": "text-end", "id": text_id})
 

@@ -511,3 +511,126 @@ def test_chatbot_conversation_persistence_and_backoffice(client):
     assert detail_res.status_code == 200
     assert len(detail_res.data["messages"]) >= 2
     assert detail_res.data["user_email"] == "agent_conv@test.fr"
+
+
+def test_retriever_strips_matomo_tracking_params():
+    from backend.chatbot.retriever import KnowledgeRetriever
+
+    retriever = KnowledgeRetriever()
+    for doc in retriever.documents:
+        assert "?mtm_" not in doc["content"], f"Matomo param leaked in {doc['title']}"
+
+
+def test_openai_adapter_hides_draft_tool_on_finalized_dossier_and_fine_calc(monkeypatch):
+    import requests
+    from backend.chatbot.adapters import OpenAICompatibleAIAdapter
+
+    captured_payloads = []
+
+    class FakeResp:
+        ok = True
+        status_code = 200
+
+        def raise_for_status(self):
+            pass
+
+        def iter_lines(self):
+            yield b'data: {"choices":[{"delta":{"content":"50 euros"}}]}'
+            yield b"data: [DONE]"
+
+    def fake_post(url, headers=None, json=None, stream=None, timeout=None):
+        captured_payloads.append(json)
+        return FakeResp()
+
+    monkeypatch.setattr(requests, "post", fake_post)
+    adapter = OpenAICompatibleAIAdapter(
+        api_key="test-key", base_url="https://example.com/v1", model="test-model"
+    )
+
+    # 1. Finalized dossier (#9292) -> tools must NOT be exposed, exact 0.2 m³ must be in system prompt
+    ctx = {
+        "dossier_actif": {
+            "id": 9292,
+            "est_brouillon": False,
+            "etape_metier": "Arrêté de sanction",
+            "volume_estime": "0.2 m³",
+            "volume_m3": 0.2,
+            "types_depot": ["Emballages et cartons"],
+            "statut_auteur": "Particulier",
+            "auteur_identifie": True,
+            "ar_statut": "Distribué",
+        }
+    }
+    list(
+        adapter.stream_chat(
+            messages=[{"role": "user", "content": "Calcule l'amende pour mon dossier"}],
+            context=ctx,
+        )
+    )
+    assert len(captured_payloads) == 1
+    assert "tools" not in captured_payloads[0]
+    all_sys = "\n".join(
+        m["content"] for m in captured_payloads[0]["messages"] if m.get("role") == "system"
+    )
+    assert "0.2 m³" in all_sys
+    assert "Emballages et cartons" in all_sys
+    assert "Particulier" in all_sys
+
+    # 2. New concrete deposit -> tools MUST be exposed
+    list(
+        adapter.stream_chat(
+            messages=[
+                {
+                    "role": "user",
+                    "content": "On a trouvé 10 m3 de gravats avec une facture, je veux démarrer un brouillon",
+                }
+            ],
+            context={},
+        )
+    )
+    assert len(captured_payloads) == 2
+    assert "tools" in captured_payloads[1]
+
+
+def test_openai_adapter_emits_companion_text_when_draft_tool_has_empty_text(monkeypatch):
+    import json as json_lib
+    import requests
+    from backend.chatbot.adapters import OpenAICompatibleAIAdapter
+
+    class FakeToolOnlyResp:
+        ok = True
+        status_code = 200
+
+        def raise_for_status(self):
+            pass
+
+        def iter_lines(self):
+            yield (
+                b'data: {"choices":[{"delta":{"tool_calls":[{"id":"call_1","function":'
+                b'{"name":"propose_constatation_draft","arguments":"{\\"volumeM3\\": 15}"}}]}}]}'
+            )
+            yield b"data: [DONE]"
+
+    monkeypatch.setattr(requests, "post", lambda *a, **kw: FakeToolOnlyResp())
+    adapter = OpenAICompatibleAIAdapter(
+        api_key="test-key", base_url="https://example.com/v1", model="test-model"
+    )
+    events = list(
+        adapter.stream_chat(
+            messages=[{"role": "user", "content": "Je veux démarrer un brouillon pour 15 m3"}],
+            context={},
+        )
+    )
+    text_deltas = []
+    tool_events = []
+    for raw in events:
+        for line in raw.strip().splitlines():
+            if line.startswith("data: ") and line[6:].strip() != "[DONE]":
+                evt = json_lib.loads(line[6:])
+                if evt.get("type") == "text-delta":
+                    text_deltas.append(evt.get("delta", ""))
+                elif evt.get("type") == "tool-input-available":
+                    tool_events.append(evt)
+
+    assert len(tool_events) == 1
+    assert "/demarrer-constatation" in "".join(text_deltas)

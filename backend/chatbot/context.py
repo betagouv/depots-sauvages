@@ -108,8 +108,11 @@ def build_safe_user_context(user, current_path="", form_context=None):
             "id": proc.id,
             "est_brouillon": proc.is_draft,
             "etape_metier": etape_metier,
-            "volume_estime": proc.volume_depot
-            or (f"{proc.volume_m3} m³" if proc.volume_m3 else "Inconnu"),
+            "volume_estime": (
+                f"{float(proc.volume_m3):g} m³"
+                if proc.volume_m3 is not None
+                else (proc.volume_depot or "Inconnu")
+            ),
             "volume_m3": float(proc.volume_m3) if proc.volume_m3 is not None else None,
             "types_depot": proc.types_depot or [],
             "nature_terrain": proc.nature_terrain or ["non renseigné"],

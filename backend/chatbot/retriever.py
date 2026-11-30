@@ -101,6 +101,8 @@ class KnowledgeRetriever:
 
             try:
                 content = file_path.read_text(encoding="utf-8")
+                # Strip Matomo tracking query params (?mtm_campaign=...) from internal links
+                content = re.sub(r"\?mtm_[^\s\)\"']+", "", content)
                 if "faq" in file_path.parts:
                     sections = re.split(r"\n(?=##\s+)", content)
                     for sec in sections:
