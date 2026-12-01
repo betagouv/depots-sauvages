@@ -136,6 +136,8 @@ def stream_text_words(text_id, full_text, delay=0.045):
 
 
 class BaseAIAdapter:
+    """Abstract interface for streaming chat adapters yielding Vercel AI SDK SSE events."""
+
     def stream_chat(self, messages, context=None):
         raise NotImplementedError
 
@@ -276,6 +278,7 @@ class OpenAICompatibleAIAdapter(BaseAIAdapter):
     def _build_session_context_message(
         self, context: Optional[Dict[str, Any]]
     ) -> Optional[Dict[str, str]]:
+        """Format the anonymized user/page/dossier context as a passive system message."""
         if not isinstance(context, dict) or not context:
             return None
 
@@ -344,6 +347,7 @@ class OpenAICompatibleAIAdapter(BaseAIAdapter):
     def _build_rag_context_message(
         self, messages: List[Dict[str, Any]]
     ) -> Optional[Dict[str, str]]:
+        """Query the local RAG retriever using the last 2 user turns and format a system message."""
         user_queries = []
         for m in reversed(messages):
             if isinstance(m, dict) and m.get("role") == "user":
@@ -428,6 +432,10 @@ class OpenAICompatibleAIAdapter(BaseAIAdapter):
         messages: List[Dict[str, Any]],
         context: Optional[Dict[str, Any]] = None,
     ) -> List[Dict[str, Any]]:
+        """
+        Assemble the OpenAI-compatible message list: system prompt + session context + RAG,
+        followed by PII-scrubbed user/assistant history within a sliding window.
+        """
         system_messages: List[Dict[str, Any]] = [{"role": "system", "content": self.system_prompt}]
         if session_msg := self._build_session_context_message(context):
             system_messages.append(session_msg)
@@ -473,6 +481,10 @@ class OpenAICompatibleAIAdapter(BaseAIAdapter):
         openai_messages: List[Dict[str, Any]],
         context: Optional[Dict[str, Any]],
     ) -> bool:
+        """
+        Decide whether to expose propose_constatation_draft to the LLM.
+        Disabled on already-saved dossiers and on pure fine-calculation questions.
+        """
         if isinstance(context, dict):
             dossier_actif_ctx = context.get("dossier_actif")
             if (
@@ -525,6 +537,11 @@ class OpenAICompatibleAIAdapter(BaseAIAdapter):
         headers: Dict[str, str],
         payload: Dict[str, Any],
     ) -> Tuple[Optional[Any], Optional[str]]:
+        """
+        Open a streaming POST request to the LLM provider with a single automatic retry
+        on HTTP 429 (honoring Retry-After up to 3s) and strict redirect blocking.
+        Returns (response, None) on success or (None, sse_error_event) on failure.
+        """
         resp = None
         try:
             resp = requests.post(
@@ -613,6 +630,7 @@ class OpenAICompatibleAIAdapter(BaseAIAdapter):
             )
 
     def _iter_sse_events(self, resp: Any, text_id: str):
+        """Translate an OpenAI streaming HTTP response into Vercel AI SDK v7 SSE events."""
         yield sse_event({"type": "start", "messageId": text_id})
         yield sse_event({"type": "text-start", "id": text_id})
 
@@ -725,6 +743,7 @@ class OpenAICompatibleAIAdapter(BaseAIAdapter):
             )
 
     def stream_chat(self, messages, context=None):
+        """Validate SSRF safety, send the prepared payload, and yield Vercel AI SDK SSE events."""
         allow_private_network = bool(getattr(settings, "DEBUG", False))
         if not is_safe_external_url(self.base_url, allow_private=allow_private_network):
             logger.warning("Blocked unsafe LLM base_url: %s", self.base_url)

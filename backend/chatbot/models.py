@@ -20,6 +20,7 @@ DEFAULT_LLM_TIMEOUT = 25
 
 @lru_cache(maxsize=1)
 def get_default_system_prompt() -> str:
+    """Load and cache the fallback system prompt from fixtures/chatbot_config.json."""
     try:
         if FIXTURE_PATH.exists():
             data = json.loads(FIXTURE_PATH.read_text(encoding="utf-8"))

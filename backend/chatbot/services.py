@@ -5,6 +5,7 @@ import uuid
 
 import requests
 from django.conf import settings
+from django.db import transaction
 from django.utils import timezone
 from rest_framework import status
 
@@ -41,6 +42,7 @@ logger = logging.getLogger(__name__)
 
 
 def parse_uuid(raw_id):
+    """Safely parse a string into a UUID object, returning None on invalid input."""
     if not raw_id:
         return None
     try:
@@ -50,6 +52,7 @@ def parse_uuid(raw_id):
 
 
 def extract_raw_message_text(msg) -> str:
+    """Extract plain text from a message dict supporting string content or AI SDK parts lists."""
     if not isinstance(msg, dict):
         return ""
     content = msg.get("content", "")
@@ -69,6 +72,7 @@ def extract_raw_message_text(msg) -> str:
 
 
 def get_last_user_message_text(messages) -> str:
+    """Return the extracted text of the most recent user message in the list."""
     if not isinstance(messages, list):
         return ""
     for msg in reversed(messages):
@@ -148,6 +152,10 @@ def sanitize_client_messages_for_storage(raw_messages, existing_messages) -> lis
 
 
 def resolve_or_create_conversation(user, raw_conv_id, current_path="") -> ChatbotConversation:
+    """
+    Fetch the user's conversation matching raw_conv_id, or create a new one.
+    Prevents IDOR by never returning a conversation owned by another user.
+    """
     conv_uuid = parse_uuid(raw_conv_id)
     safe_path = (current_path or "")[:500]
 
@@ -205,6 +213,10 @@ def _find_target_message(msgs, message_id=None, message_index=None):
 
 
 def apply_conversation_feedback(conv, feedback_val: str, message_id=None, message_index=None):
+    """
+    Record or clear feedback ('up', 'down', or '') on a target assistant message
+    and recompute the conversation-level aggregate feedback ('down' takes precedence over 'up').
+    """
     msgs = list(conv.messages or [])
     target = _find_target_message(msgs, message_id=message_id, message_index=message_index)
     if target is None:
@@ -272,8 +284,6 @@ def persist_sse_stream(raw_stream_gen, conversation):
                 }
                 if assistant_tool_calls:
                     assistant_entry["tool_calls"] = assistant_tool_calls
-
-                from django.db import transaction
 
                 with transaction.atomic():
                     locked_conv = (

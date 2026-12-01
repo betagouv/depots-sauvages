@@ -1,3 +1,4 @@
+import math
 import re
 
 from backend.constatations.views import get_user_constatations_queryset
@@ -78,6 +79,7 @@ def _resolve_etape_metier(suivi, procedure):
 
 
 def _summarize_procedure(proc):
+    """Build a Zero-PII summary dict for a single constatation/procedure."""
     suivi = getattr(proc, "suivi_procedure", None)
     return {
         "id": proc.id,
@@ -107,15 +109,15 @@ def _summarize_procedure(proc):
 
 
 def _clean_single_line(value, max_len=120) -> str:
+    """Collapse newlines, scrub PII, and truncate a form field value."""
     text = " ".join(str(value).splitlines()).strip()
     return scrub_pii(text)[:max_len]
 
 
 def _sanitize_form_context(form_context):
+    """Whitelist, validate, and PII-scrub active constatation form fields."""
     if not isinstance(form_context, dict) or not form_context:
         return None
-
-    import math
 
     safe_form_data = {}
     if commune := form_context.get("commune"):

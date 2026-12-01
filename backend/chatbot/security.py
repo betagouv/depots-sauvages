@@ -4,6 +4,7 @@ from urllib.parse import urlparse
 
 
 def _is_unsafe_ip(ip) -> bool:
+    """Return True if the IP (or its IPv4-mapped/6to4/Teredo inner address) is non-global."""
     mapped = getattr(ip, "ipv4_mapped", None)
     if mapped is not None:
         return _is_unsafe_ip(mapped)
@@ -25,6 +26,7 @@ def _is_unsafe_ip(ip) -> bool:
 
 
 def _is_metadata_or_link_local(ip) -> bool:
+    """Return True for link-local (including cloud metadata 169.254.169.254), multicast, or unspecified IPs."""
     mapped = getattr(ip, "ipv4_mapped", None)
     if mapped is not None:
         return _is_metadata_or_link_local(mapped)

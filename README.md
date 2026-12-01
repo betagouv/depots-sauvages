@@ -28,6 +28,13 @@ Application de signalement des dépôts sauvages destinée aux communes.
 
 La page "Mes procédures" permet aux utilisateurs connectés de consulter l'état de leurs procédures administratives. Depuis cette interface, ils peuvent suivre les différentes étapes de la procédure, constatation, signature des pièces, notification à l'auteur, décision de poursuites, etc. Il peuvent aussi télécharger des documents préremplis : un rapport de constatation et une lettre d'information.
 
+### Assistant IA (Chatbot)
+
+Un volet latéral d'assistance réglementaire et contextuelle accompagne les agents connectés (qualification d'un dépôt, règles de procédure administrative/pénale, pré-remplissage de brouillons de constatation) dans le strict respect du principe Zero-PII.
+
+- Documentation technique complète : [backend/chatbot/README.md](./backend/chatbot/README.md)
+- Architecture & garanties sécurité / RGPD : [docs/assistant-ia-securite.md](./docs/assistant-ia-securite.md)
+
 ## 🚀 Démarrage rapide avec Docker
 
 Lancez le projet en local à l'aide de Docker et Docker Compose V2 :
@@ -218,6 +225,7 @@ Le frontend Vue.js sera désormais accessible à l’adresse : [http://localhost
 depots-sauvages/
 ├── backend/             # Django backend
 │   ├── settings/        # Django configuration
+│   ├── chatbot/         # Assistant IA (RAG, streaming SSE, Zero-PII) — voir backend/chatbot/README.md
 │   ├── constatations/   # Gestion des constatations de dépôts sauvages
 │   ├── procedures/      # Suivi des procédures administratives et pénales
 │   └── urls.py          # URL principale de configuration
