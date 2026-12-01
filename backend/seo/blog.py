@@ -12,7 +12,7 @@ MAX_DESCRIPTION_LENGTH = 155
 BLOG_ARTICLE_PATH = re.compile(r"^/blog/(?P<slug>[\w-]+)$")
 
 
-def _build_title(title):
+def build_title(title):
     """Appends site name to the article title if there is enough room."""
     title = " ".join(title.split())
     if len(title) + len(TITLE_SUFFIX) <= MAX_TITLE_LENGTH:
@@ -20,7 +20,7 @@ def _build_title(title):
     return title
 
 
-def _build_description(summary):
+def build_description(summary):
     """Normalizes the article summary into a clean meta description, flattened and truncated on a word boundary."""
     description = " ".join((summary or "").split())
     if len(description) <= MAX_DESCRIPTION_LENGTH:
@@ -44,8 +44,8 @@ def get_blog_seo_data(path):
         return None
 
     seo_data = {
-        "title": _build_title(article.title),
-        "desc": _build_description(article.summary),
+        "title": build_title(article.title),
+        "desc": build_description(article.summary),
         "og_type": "article",
         "published_time": article.created_at.isoformat() if article.created_at else None,
         "modified_time": article.updated_at.isoformat() if article.updated_at else None,

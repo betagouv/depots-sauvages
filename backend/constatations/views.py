@@ -80,7 +80,7 @@ class ConstatationViewSet(
             created_by=user,
             updated_by=user,
         )
-        self._track(
+        self.track_activity(
             action="constatation_demarree",
             target="constatation",
             constatation_id=instance.id,
@@ -117,7 +117,7 @@ class ConstatationViewSet(
         extra_data = {}
         if action == "constatation_terminee":
             extra_data["auteur_identifie"] = instance.auteur_identifie
-        self._track(
+        self.track_activity(
             action=action,
             target="constatation",
             constatation_id=instance.id,
@@ -135,7 +135,7 @@ class ConstatationDocumentDownloadView(View, TrackActivityMixin):
 
     model_class = Constatation
 
-    def _get_constatation(self, pk):
+    def get_constatation(self, pk):
         if self.request.user.is_staff:
             return get_object_or_404(Constatation, pk=pk)
         return get_object_or_404(get_user_constatations_queryset(self.request.user), pk=pk)
@@ -159,7 +159,7 @@ class ConstatationDocumentDownloadView(View, TrackActivityMixin):
         }
 
     def get(self, request, pk, doc_type=None):
-        constatation = self._get_constatation(pk)
+        constatation = self.get_constatation(pk)
         if doc_type == "doc-constat":
             response_data = self.prepare_doc_constat(constatation)
         elif doc_type == "lettre-info":
@@ -169,7 +169,7 @@ class ConstatationDocumentDownloadView(View, TrackActivityMixin):
         action = (
             "doc_constat_telecharge" if doc_type == "doc-constat" else "lettre_info_telechargee"
         )
-        self._track(
+        self.track_activity(
             action=action,
             target="document",
             constatation_id=constatation.id,

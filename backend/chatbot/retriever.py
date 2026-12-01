@@ -144,9 +144,9 @@ class KnowledgeRetriever:
     def __init__(self, knowledge_dir=KNOWLEDGE_DIR):
         self.knowledge_dir = knowledge_dir
         self.documents = []
-        self._load_documents()
+        self.load_documents()
 
-    def _normalize(self, text):
+    def normalize(self, text):
         """Remove accents and convert text to lowercase."""
         nfkd = unicodedata.normalize("NFKD", text)
         no_accents = "".join(c for c in nfkd if not unicodedata.combining(c))
@@ -154,15 +154,15 @@ class KnowledgeRetriever:
 
     SHORT_DOMAIN_TOKENS = frozenset({"ar", "pv", "m3"})
 
-    def _tokenize(self, text):
-        cleaned = self._normalize(text)
+    def tokenize(self, text):
+        cleaned = self.normalize(text)
         return [
             t
             for t in cleaned.split()
             if (len(t) > 2 or t in self.SHORT_DOMAIN_TOKENS) and t not in STOPWORDS
         ]
 
-    def _add_document(self, title: str, slug: str, url: str, source: str, content: str):
+    def add_document(self, title: str, slug: str, url: str, source: str, content: str):
         self.documents.append(
             {
                 "title": title,
@@ -170,12 +170,12 @@ class KnowledgeRetriever:
                 "url": url,
                 "source": source,
                 "content": content,
-                "tokens": frozenset(self._tokenize(content)),
-                "title_tokens": frozenset(self._tokenize(title)),
+                "tokens": frozenset(self.tokenize(content)),
+                "title_tokens": frozenset(self.tokenize(title)),
             }
         )
 
-    def _load_documents(self):
+    def load_documents(self):
         self.documents = []
         if not self.knowledge_dir.exists():
             logger.warning("Knowledge directory not found: %s", self.knowledge_dir)
@@ -208,7 +208,7 @@ class KnowledgeRetriever:
                         slug_match = re.search(r"<!--\s*slug:\s*([^\s>]+)\s*-->", header_line)
                         slug = slug_match.group(1) if slug_match else ""
                         title = re.sub(r"<!--[\s\S]*?-->", "", header_line).strip()
-                        self._add_document(
+                        self.add_document(
                             title=title,
                             slug=slug,
                             url=f"/faq/{slug}" if slug else "/faq",
@@ -219,7 +219,7 @@ class KnowledgeRetriever:
                     lines = content.strip().split("\n", 1)
                     title = lines[0].replace("#", "").strip() if lines else file_path.stem
                     slug = file_path.stem
-                    self._add_document(
+                    self.add_document(
                         title=title,
                         slug=slug,
                         url=f"/blog/{slug}",
@@ -240,7 +240,7 @@ class KnowledgeRetriever:
                         title = (
                             f"{main_title} - {header_line}" if main_title and i > 0 else header_line
                         )
-                        self._add_document(
+                        self.add_document(
                             title=title,
                             slug="",
                             url="/comprendre-la-procedure",
@@ -250,7 +250,7 @@ class KnowledgeRetriever:
                 else:
                     lines = content.strip().split("\n", 1)
                     title = lines[0].replace("#", "").strip() if lines else file_path.stem
-                    self._add_document(
+                    self.add_document(
                         title=title,
                         slug="",
                         url="/comprendre-la-procedure",
@@ -267,7 +267,7 @@ class KnowledgeRetriever:
         Search top_k most relevant documents for query with synonym expansion.
         Filters out weak matches below min_score to avoid injecting off-topic FAQs.
         """
-        raw_tokens = self._tokenize(query)
+        raw_tokens = self.tokenize(query)
         if not raw_tokens or not self.documents:
             return []
 

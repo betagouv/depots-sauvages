@@ -8,12 +8,12 @@ from backend.chatbot.permissions import CanAccessChatbot
 class ChatbotTrackingMixin:
     """
     Shared tracking mixin for chatbot views (ActivityLog + optional Sentry event).
-    Mirrors the `_track()` convention from `TrackActivityMixin`.
+    Mirrors the `track_activity()` convention from `TrackActivityMixin`.
     """
 
     tracking_target = "chatbot"
 
-    def _track(self, action, object_id=None, target=None, **data):
+    def track_activity(self, action, object_id=None, target=None, **data):
         session_key = getattr(self.request.session, "session_key", None)
         track_chatbot_activity(
             action=action,
@@ -24,7 +24,7 @@ class ChatbotTrackingMixin:
             data=data or None,
         )
 
-    def _record_sentry(self, event_type, provider="", model="", level="info", **extra):
+    def record_sentry(self, event_type, provider="", model="", level="info", **extra):
         record_chatbot_sentry_event(
             event_type=event_type,
             provider=provider,

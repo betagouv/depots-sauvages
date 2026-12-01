@@ -9,7 +9,7 @@ class IdempotentTrackingHandler(TrackingHandler):
     is provided along with a constatation_id, suivi_procedure_id or object.
     """
 
-    def _update_or_create_action(self, action_details):
+    def update_or_create_action(self, action_details):
         session_id = action_details.get("session_id")
         actor = action_details.get("actor")
         action = action_details.get("action")
@@ -68,5 +68,5 @@ class IdempotentTrackingHandler(TrackingHandler):
         suivi_procedure_id = action_details.get("suivi_procedure_id")
         obj = action_details.get("object")
         if session_id and actor and action and (constatation_id or suivi_procedure_id or obj):
-            return self._update_or_create_action(action_details)
+            return self.update_or_create_action(action_details)
         return super().track_action(action_details, model_alias=model_alias)

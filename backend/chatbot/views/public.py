@@ -115,7 +115,7 @@ class ChatbotChatView(ChatbotAuthMixin, APIView):
             response["X-Accel-Buffering"] = "no"
             if conversation:
                 response["X-Conversation-Id"] = str(conversation.id)
-            self._track(
+            self.track_activity(
                 "chatbot_message_envoye",
                 object_id=str(conversation.id) if conversation else None,
                 current_path=current_path,
@@ -161,7 +161,7 @@ class ChatbotFeedbackView(ChatbotAuthMixin, APIView):
                 status=status.HTTP_404_NOT_FOUND,
             )
 
-        self._track(
+        self.track_activity(
             "chatbot_feedback_envoye",
             object_id=str(updated_conv.id),
             feedback=updated_conv.feedback,

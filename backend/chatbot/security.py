@@ -3,16 +3,16 @@ import socket
 from urllib.parse import urlparse
 
 
-def _is_unsafe_ip(ip) -> bool:
+def is_unsafe_ip(ip) -> bool:
     """Return True if the IP (or its IPv4-mapped/6to4/Teredo inner address) is non-global."""
     mapped = getattr(ip, "ipv4_mapped", None)
     if mapped is not None:
-        return _is_unsafe_ip(mapped)
+        return is_unsafe_ip(mapped)
     sixtofour = getattr(ip, "sixtofour", None)
-    if sixtofour is not None and _is_unsafe_ip(sixtofour):
+    if sixtofour is not None and is_unsafe_ip(sixtofour):
         return True
     teredo = getattr(ip, "teredo", None)
-    if teredo is not None and (_is_unsafe_ip(teredo[0]) or _is_unsafe_ip(teredo[1])):
+    if teredo is not None and (is_unsafe_ip(teredo[0]) or is_unsafe_ip(teredo[1])):
         return True
     return (
         not ip.is_global
@@ -25,11 +25,11 @@ def _is_unsafe_ip(ip) -> bool:
     )
 
 
-def _is_metadata_or_link_local(ip) -> bool:
+def is_metadata_or_link_local(ip) -> bool:
     """Return True for link-local (including cloud metadata 169.254.169.254), multicast, or unspecified IPs."""
     mapped = getattr(ip, "ipv4_mapped", None)
     if mapped is not None:
-        return _is_metadata_or_link_local(mapped)
+        return is_metadata_or_link_local(mapped)
     return ip.is_link_local or ip.is_multicast or ip.is_unspecified
 
 
@@ -54,7 +54,7 @@ def is_safe_external_url(url: str, allow_private: bool = False) -> bool:
         if not hostname:
             return False
 
-        check_fn = _is_metadata_or_link_local if allow_private else _is_unsafe_ip
+        check_fn = is_metadata_or_link_local if allow_private else is_unsafe_ip
 
         # Validate direct IP address
         try:

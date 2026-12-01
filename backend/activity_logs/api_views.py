@@ -66,7 +66,7 @@ class UserActionTrackingView(TrackingAPIViewMixin, APIView):
         IdempotentTrackingHandler().track_action(action_details, model_alias=self.model_alias)
         return Response(status=status.HTTP_201_CREATED)
 
-    def _resolve_constatation_and_suivi_procedure_ids(self, object_id, action):
+    def resolve_constatation_and_suivi_procedure_ids(self, object_id, action):
         constatation_id = object_id  # The object we looking for is a constatation.
         if not constatation_id or action not in CONSTATATION_ACTIONS:
             return None, None
@@ -89,7 +89,7 @@ class UserActionTrackingView(TrackingAPIViewMixin, APIView):
         details["actor"] = anonymize_user_hash(user.id)
         details["target"] = details.get("target") or ACTION_TARGET_MAP.get(action, "app")
         object_id = details.get("object")
-        constatation_id, suivi_procedure_id = self._resolve_constatation_and_suivi_procedure_ids(
+        constatation_id, suivi_procedure_id = self.resolve_constatation_and_suivi_procedure_ids(
             object_id, action
         )
         if constatation_id:

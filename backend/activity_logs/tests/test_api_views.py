@@ -145,7 +145,7 @@ def test_track_activity_mixin_with_team(rf):
     view = TrackActivityMixin()
     view.request = request
 
-    view._track(action="test_action", target="test_target", custom_field="hello")
+    view.track_activity(action="test_action", target="test_target", custom_field="hello")
 
     log = ActivityLog.objects.using("stats_db").get(action="test_action")
     assert log.target == "test_target"

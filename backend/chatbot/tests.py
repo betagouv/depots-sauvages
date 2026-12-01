@@ -1197,7 +1197,7 @@ def test_v7_tool_part_format_supported_in_storage_and_adapter_history():
     assert sanitized[0]["tool_calls"][0]["toolCallId"] == "call_v7_1"
     assert "[EMAIL_MASQUÉ]" in sanitized[0]["tool_calls"][0]["input"]["precisionsDepot"]
 
-    note = OpenAICompatibleAIAdapter._format_tool_calls_note(v7_msg)
+    note = OpenAICompatibleAIAdapter.format_tool_calls_note(v7_msg)
     assert "propose_constatation_draft" in note
     assert "[EMAIL_MASQUÉ]" in note
 

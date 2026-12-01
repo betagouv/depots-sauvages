@@ -32,7 +32,7 @@ def scrub_pii(text):
     return scrubbed
 
 
-def _resolve_etape_metier(suivi, procedure):
+def resolve_etape_metier(suivi, procedure):
     """
     Determine the human-readable procedure step for the assistant context
     (mirrors the dashboard columns).
@@ -78,13 +78,13 @@ def _resolve_etape_metier(suivi, procedure):
     return "Période du contradictoire ou décision de poursuite à prendre"
 
 
-def _summarize_procedure(proc):
+def summarize_procedure(proc):
     """Build a Zero-PII summary dict for a single constatation/procedure."""
     suivi = getattr(proc, "suivi_procedure", None)
     return {
         "id": proc.id,
         "est_brouillon": proc.is_draft,
-        "etape_metier": _resolve_etape_metier(suivi, proc),
+        "etape_metier": resolve_etape_metier(suivi, proc),
         "volume_estime": (
             f"{float(proc.volume_m3):g} m³"
             if proc.volume_m3 is not None
@@ -108,22 +108,22 @@ def _summarize_procedure(proc):
     }
 
 
-def _clean_single_line(value, max_len=120) -> str:
+def clean_single_line(value, max_len=120) -> str:
     """Collapse newlines, scrub PII, and truncate a form field value."""
     text = " ".join(str(value).splitlines()).strip()
     return scrub_pii(text)[:max_len]
 
 
-def _sanitize_form_context(form_context):
+def sanitize_form_context(form_context):
     """Whitelist, validate, and PII-scrub active constatation form fields."""
     if not isinstance(form_context, dict) or not form_context:
         return None
 
     safe_form_data = {}
     if commune := form_context.get("commune"):
-        safe_form_data["commune"] = _clean_single_line(commune, max_len=120)
+        safe_form_data["commune"] = clean_single_line(commune, max_len=120)
     if localisation := form_context.get("localisationDepot"):
-        safe_form_data["localisationDepot"] = _clean_single_line(localisation, max_len=160)
+        safe_form_data["localisationDepot"] = clean_single_line(localisation, max_len=160)
     if form_context.get("volumeM3") is not None:
         try:
             vol = float(form_context["volumeM3"])
@@ -132,15 +132,15 @@ def _sanitize_form_context(form_context):
         except (ValueError, TypeError):
             pass
     if isinstance(types := form_context.get("typesDepot"), list):
-        safe_form_data["typesDepot"] = [_clean_single_line(t, max_len=80) for t in types[:20] if t]
+        safe_form_data["typesDepot"] = [clean_single_line(t, max_len=80) for t in types[:20] if t]
     if isinstance(terrain := form_context.get("natureTerrain"), list):
         safe_form_data["natureTerrain"] = [
-            _clean_single_line(t, max_len=80) for t in terrain[:10] if t
+            clean_single_line(t, max_len=80) for t in terrain[:10] if t
         ]
     if isinstance(form_context.get("auteurIdentifie"), bool):
         safe_form_data["auteurIdentifie"] = form_context["auteurIdentifie"]
     if precisions := form_context.get("precisionsDepot"):
-        safe_form_data["precisionsDepot"] = _clean_single_line(precisions, max_len=500)
+        safe_form_data["precisionsDepot"] = clean_single_line(precisions, max_len=500)
 
     return safe_form_data
 
@@ -170,7 +170,7 @@ def build_safe_user_context(user, current_path="", form_context=None):
     active_procedure_id = int(active_id_match.group(1)) if active_id_match else None
 
     recent_procedures = list(procedures_qs.order_by("-id")[:5])
-    dossiers_summary = [_summarize_procedure(proc) for proc in recent_procedures]
+    dossiers_summary = [summarize_procedure(proc) for proc in recent_procedures]
 
     dossier_actif_summary = None
     if active_procedure_id:
@@ -180,7 +180,7 @@ def build_safe_user_context(user, current_path="", form_context=None):
         if dossier_actif_summary is None:
             active_proc = procedures_qs.filter(id=active_procedure_id).first()
             if active_proc is not None:
-                dossier_actif_summary = _summarize_procedure(active_proc)
+                dossier_actif_summary = summarize_procedure(active_proc)
 
     profil_usager = (
         "primo_utilisateur_sans_procedure"
@@ -193,7 +193,7 @@ def build_safe_user_context(user, current_path="", form_context=None):
         "profil_usager": profil_usager,
         "procedures_count": procedures_count,
         "current_path": current_path,
-        "form_context": _sanitize_form_context(form_context),
+        "form_context": sanitize_form_context(form_context),
         "dossier_actif": dossier_actif_summary,
         "dossiers_recents": dossiers_summary,
     }

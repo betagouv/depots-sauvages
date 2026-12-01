@@ -42,13 +42,13 @@ class BackofficeChatbotConfigView(ChatbotBackofficeMixin, generics.RetrieveUpdat
             config.provider,
             config.model,
         )
-        self._track(
+        self.track_activity(
             "chatbot_config_modifiee",
             provider=config.provider,
             model=config.model,
             timeout=config.timeout,
         )
-        self._record_sentry(
+        self.record_sentry(
             "chatbot_config_modifiee",
             provider=config.provider,
             model=config.model,
@@ -73,9 +73,9 @@ class BackofficeChatbotTestConnectionView(ChatbotBackofficeMixin, APIView):
         provider = serializer.validated_data.get("provider") or config.provider
         model = serializer.validated_data.get("model") or config.model
         success = http_status == status.HTTP_200_OK
-        self._track("chatbot_connexion_testee", provider=provider, model=model, success=success)
+        self.track_activity("chatbot_connexion_testee", provider=provider, model=model, success=success)
         if not success:
-            self._record_sentry(
+            self.record_sentry(
                 "chatbot_connexion_echouee",
                 provider=provider,
                 model=model,
@@ -93,11 +93,11 @@ class BackofficeChatbotConversationListView(ChatbotBackofficeMixin, generics.Lis
 
     serializer_class = ChatbotConversationListSerializer
 
-    def _get_base_queryset(self):
+    def get_base_queryset(self):
         return ChatbotConversation.objects.select_related("user").all()
 
     def get_queryset(self):
-        qs = self._get_base_queryset()
+        qs = self.get_base_queryset()
         params = self.request.query_params
 
         search = (params.get("search") or "").strip()
@@ -126,7 +126,7 @@ class BackofficeChatbotConversationListView(ChatbotBackofficeMixin, generics.Lis
 
     def list(self, request, *args, **kwargs):
         # Single aggregate query for global summary KPIs
-        stats = self._get_base_queryset().aggregate(
+        stats = self.get_base_queryset().aggregate(
             total_conversations=Count("id"),
             drafts_count=Count("id", filter=Q(has_draft_proposed=True)),
             positive_count=Count("id", filter=Q(feedback="up")),
@@ -173,4 +173,4 @@ class BackofficeChatbotConversationDetailView(
     def perform_destroy(self, instance):
         conv_id = str(instance.id)
         instance.delete()
-        self._track("chatbot_conversation_supprimee", object_id=conv_id)
+        self.track_activity("chatbot_conversation_supprimee", object_id=conv_id)

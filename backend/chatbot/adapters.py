@@ -276,7 +276,7 @@ class OpenAICompatibleAIAdapter(BaseAIAdapter):
         self.timeout = min(max(raw_timeout, MIN_LLM_TIMEOUT), MAX_LLM_TIMEOUT)
         self.system_prompt = system_prompt or get_default_system_prompt()
 
-    def _build_session_context_message(
+    def build_session_context_message(
         self, context: Optional[Dict[str, Any]]
     ) -> Optional[Dict[str, str]]:
         """Format the anonymized user/page/dossier context as a passive system message."""
@@ -345,7 +345,7 @@ class OpenAICompatibleAIAdapter(BaseAIAdapter):
             ),
         }
 
-    def _build_rag_context_message(
+    def build_rag_context_message(
         self, messages: List[Dict[str, Any]]
     ) -> Optional[Dict[str, str]]:
         """Query the local RAG retriever using the last 2 user turns and format a system message."""
@@ -387,7 +387,7 @@ class OpenAICompatibleAIAdapter(BaseAIAdapter):
         }
 
     @staticmethod
-    def _format_tool_calls_note(msg: Dict[str, Any]) -> str:
+    def format_tool_calls_note(msg: Dict[str, Any]) -> str:
         """
         Convert historical assistant tool calls into concise plain-text context.
         Avoids sending orphan `tool_calls` without matching `role="tool"` messages,
@@ -428,7 +428,7 @@ class OpenAICompatibleAIAdapter(BaseAIAdapter):
             return ""
         return f"[Proposition de brouillon déjà soumise à l'usager : {'; '.join(summaries)}]"
 
-    def _prepare_openai_messages(
+    def prepare_openai_messages(
         self,
         messages: List[Dict[str, Any]],
         context: Optional[Dict[str, Any]] = None,
@@ -438,9 +438,9 @@ class OpenAICompatibleAIAdapter(BaseAIAdapter):
         followed by PII-scrubbed user/assistant history within a sliding window.
         """
         system_messages: List[Dict[str, Any]] = [{"role": "system", "content": self.system_prompt}]
-        if session_msg := self._build_session_context_message(context):
+        if session_msg := self.build_session_context_message(context):
             system_messages.append(session_msg)
-        if rag_msg := self._build_rag_context_message(messages):
+        if rag_msg := self.build_rag_context_message(messages):
             system_messages.append(rag_msg)
 
         history_messages: List[Dict[str, Any]] = []
@@ -458,7 +458,7 @@ class OpenAICompatibleAIAdapter(BaseAIAdapter):
             clean_text = scrub_pii(raw_text[:MAX_HISTORY_MESSAGE_CHARS])[:max_chars]
 
             if role == "assistant":
-                tool_note = self._format_tool_calls_note(msg)
+                tool_note = self.format_tool_calls_note(msg)
                 if tool_note:
                     clean_text = (
                         f"{clean_text}\n{tool_note}".strip() if clean_text else tool_note
@@ -477,7 +477,7 @@ class OpenAICompatibleAIAdapter(BaseAIAdapter):
         history_messages = history_messages[-MAX_HISTORY_MESSAGES:]
         return system_messages + history_messages
 
-    def _should_allow_draft_tool(
+    def should_allow_draft_tool(
         self,
         openai_messages: List[Dict[str, Any]],
         context: Optional[Dict[str, Any]],
@@ -525,14 +525,14 @@ class OpenAICompatibleAIAdapter(BaseAIAdapter):
 
         return True
 
-    def _close_response(self, resp: Any) -> None:
+    def close_response(self, resp: Any) -> None:
         if resp is not None and hasattr(resp, "close"):
             try:
                 resp.close()
             except Exception:
                 pass
 
-    def _open_stream_with_retry(
+    def open_stream_with_retry(
         self,
         url: str,
         headers: Dict[str, str],
@@ -566,7 +566,7 @@ class OpenAICompatibleAIAdapter(BaseAIAdapter):
                     url,
                     retry_after,
                 )
-                self._close_response(resp)
+                self.close_response(resp)
                 time.sleep(retry_after)
                 resp = requests.post(
                     url,
@@ -586,7 +586,7 @@ class OpenAICompatibleAIAdapter(BaseAIAdapter):
                     level="warning",
                     extra={"status_code": 429},
                 )
-                self._close_response(resp)
+                self.close_response(resp)
                 return None, sse_event(
                     {
                         "type": "error",
@@ -606,7 +606,7 @@ class OpenAICompatibleAIAdapter(BaseAIAdapter):
                     level="warning",
                     extra={"status_code": resp.status_code},
                 )
-                self._close_response(resp)
+                self.close_response(resp)
                 return None, sse_event(
                     {
                         "type": "error",
@@ -621,12 +621,12 @@ class OpenAICompatibleAIAdapter(BaseAIAdapter):
                     url,
                     getattr(resp, "text", "")[:300],
                 )
-                self._close_response(resp)
+                self.close_response(resp)
                 resp.raise_for_status()
 
             return resp, None
         except requests.exceptions.Timeout:
-            self._close_response(resp)
+            self.close_response(resp)
             logger.warning("Timeout (%ss) during LLM request to %s", self.timeout, url)
             record_chatbot_sentry_event(
                 event_type="chatbot_llm_timeout",
@@ -642,7 +642,7 @@ class OpenAICompatibleAIAdapter(BaseAIAdapter):
                 }
             )
         except Exception as e:
-            self._close_response(resp)
+            self.close_response(resp)
             logger.exception("Error during LLM request to %s: %s", url, e)
             return None, sse_event(
                 {
@@ -651,7 +651,7 @@ class OpenAICompatibleAIAdapter(BaseAIAdapter):
                 }
             )
 
-    def _iter_sse_events(self, resp: Any, text_id: str):
+    def iter_sse_events(self, resp: Any, text_id: str):
         """Translate an OpenAI streaming HTTP response into Vercel AI SDK v7 SSE events."""
         yield sse_event({"type": "start", "messageId": text_id})
         yield sse_event({"type": "text-start", "id": text_id})
@@ -792,14 +792,14 @@ class OpenAICompatibleAIAdapter(BaseAIAdapter):
             "Content-Type": "application/json",
         }
 
-        openai_messages = self._prepare_openai_messages(messages, context=context)
+        openai_messages = self.prepare_openai_messages(messages, context=context)
         payload: Dict[str, Any] = {
             "model": self.model,
             "messages": openai_messages,
             "stream": True,
             "max_tokens": DEFAULT_MAX_OUTPUT_TOKENS,
         }
-        if self._should_allow_draft_tool(openai_messages, context):
+        if self.should_allow_draft_tool(openai_messages, context):
             payload["tools"] = [TOOL_PROPOSE_CONSTATATION_DRAFT]
             payload["tool_choice"] = "auto"
 
@@ -812,15 +812,15 @@ class OpenAICompatibleAIAdapter(BaseAIAdapter):
             "tools" in payload,
         )
 
-        resp, error_event = self._open_stream_with_retry(url, headers, payload)
+        resp, error_event = self.open_stream_with_retry(url, headers, payload)
         if error_event is not None:
             yield error_event
             return
 
         try:
-            yield from self._iter_sse_events(resp, text_id)
+            yield from self.iter_sse_events(resp, text_id)
         finally:
-            self._close_response(resp)
+            self.close_response(resp)
 
 
 def get_ai_adapter():

@@ -30,11 +30,11 @@ PROVIDER_DEFAULTS = {
     },
     "albert": {
         "base_url": "https://albert.api.etalab.gouv.fr/v1",
-        "model": "mistral-small-3-2-24b-instruct-2506",
+        "model": "openweight-medium",
     },
     "albert-api": {
         "base_url": "https://albert.api.etalab.gouv.fr/v1",
-        "model": "mistral-small-3-2-24b-instruct-2506",
+        "model": "openweight-medium",
     },
 }
 
@@ -81,13 +81,13 @@ def get_last_user_message_text(messages) -> str:
     return ""
 
 
-def _scrub_tool_value(value):
+def scrub_tool_value(value):
     if isinstance(value, str):
         return scrub_pii(value)
     if isinstance(value, list):
-        return [_scrub_tool_value(item) for item in value]
+        return [scrub_tool_value(item) for item in value]
     if isinstance(value, dict):
-        return {k: _scrub_tool_value(v) for k, v in value.items()}
+        return {k: scrub_tool_value(v) for k, v in value.items()}
     return value
 
 
@@ -128,7 +128,7 @@ def sanitize_client_messages_for_storage(raw_messages, existing_messages) -> lis
                     {
                         "toolCallId": part.get("toolCallId") or part.get("id") or "",
                         "toolName": tool_name,
-                        "input": _scrub_tool_value(part.get("input") or part.get("args") or {}),
+                        "input": scrub_tool_value(part.get("input") or part.get("args") or {}),
                     }
                 )
 
@@ -193,7 +193,7 @@ def find_user_conversation(user, raw_conv_id=None):
     return ChatbotConversation.objects.filter(user=user).order_by("-updated_at").first()
 
 
-def _find_target_message(msgs, message_id=None, message_index=None):
+def find_target_message(msgs, message_id=None, message_index=None):
     if message_id:
         for m in msgs:
             if isinstance(m, dict) and m.get("id") == message_id:
@@ -218,7 +218,7 @@ def apply_conversation_feedback(conv, feedback_val: str, message_id=None, messag
     and recompute the conversation-level aggregate feedback ('down' takes precedence over 'up').
     """
     msgs = list(conv.messages or [])
-    target = _find_target_message(msgs, message_id=message_id, message_index=message_index)
+    target = find_target_message(msgs, message_id=message_id, message_index=message_index)
     if target is None:
         return None
 
@@ -266,7 +266,7 @@ def persist_sse_stream(raw_stream_gen, conversation):
                             {
                                 "toolCallId": payload_obj.get("toolCallId", ""),
                                 "toolName": payload_obj.get("toolName", ""),
-                                "input": _scrub_tool_value(payload_obj.get("input", {})),
+                                "input": scrub_tool_value(payload_obj.get("input", {})),
                             }
                         )
                 except Exception:
