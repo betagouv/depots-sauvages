@@ -310,8 +310,8 @@
           </div>
         </div>
 
-        <div class="annotation-section fr-mt-3w fr-p-2w">
-          <div class="fr-input-group fr-mb-2w">
+        <div class="annotation-section fr-mt-2w fr-p-2w">
+          <div class="fr-input-group fr-mb-1w">
             <label class="fr-label" for="conv-admin-annotation">
               Annotation équipe (usage interne)
               <span class="fr-hint-text">
@@ -323,13 +323,13 @@
               id="conv-admin-annotation"
               v-model="annotationForm.text"
               class="fr-input"
-              rows="3"
+              rows="2"
               maxlength="5000"
               placeholder="Ex. : Préciser la procédure L.541-3 dans la FAQ..."
             ></textarea>
           </div>
 
-          <div class="fr-checkbox-group fr-checkbox-group--sm fr-mb-2w">
+          <div class="fr-checkbox-group fr-checkbox-group--sm fr-mb-1w">
             <input
               id="conv-annotation-reviewed"
               v-model="annotationForm.reviewed"
@@ -694,7 +694,7 @@ onMounted(() => {
 }
 
 .conversation-modal-body {
-  max-height: 60vh;
+  max-height: clamp(180px, 36vh, 380px);
   overflow-y: auto;
   background-color: #f9f9fb;
   border-radius: 8px;
