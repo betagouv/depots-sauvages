@@ -1275,3 +1275,115 @@ def test_is_safe_external_url_blocks_metadata_even_with_allow_private(monkeypatc
         lambda host, port: [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("169.254.169.254", 0))],
     )
     assert is_safe_external_url("http://metadata.internal/v1", allow_private=True) is False
+
+
+@pytest.mark.django_db(databases=["default", "stats_db"])
+def test_backoffice_chatbot_config_tracks_activity_and_sentry(monkeypatch):
+    from unittest.mock import MagicMock
+
+    from backend.activity_logs.models import ActivityLog
+
+    User = get_user_model()
+    admin_user = User.objects.create_superuser("admin_track@example.com", "admin_track@example.com", "pwd")
+    sentry_mock = MagicMock()
+    monkeypatch.setattr("backend.chatbot.views.mixins.record_chatbot_sentry_event", sentry_mock)
+
+    client = APIClient()
+    client.force_authenticate(user=admin_user)
+    res = client.put(
+        "/api/chatbot/config/",
+        data={"provider": "mistral", "model": "mistral-small-latest", "timeout": 20},
+        format="json",
+    )
+    assert res.status_code == 200
+
+    log = ActivityLog.objects.using("stats_db").filter(action="chatbot_config_modifiee").first()
+    assert log is not None
+    assert log.target == "admin"
+    assert log.data["provider"] == "mistral"
+    assert log.data["model"] == "mistral-small-latest"
+    assert log.data["est_staff"] is True
+
+    sentry_mock.assert_called_once_with(
+        event_type="chatbot_config_modifiee",
+        provider="mistral",
+        model="mistral-small-latest",
+        level="info",
+        extra={"timeout": 20},
+    )
+
+
+@pytest.mark.django_db(databases=["default", "stats_db"])
+def test_backoffice_conversation_delete_and_public_feedback_track_activity(settings):
+    from backend.activity_logs.models import ActivityLog
+
+    settings.CHATBOT_ENABLED = True
+    settings.CHATBOT_STAFF_ONLY = False
+    User = get_user_model()
+    admin_user = User.objects.create_superuser("admin_del@example.com", "admin_del@example.com", "pwd")
+    user = User.objects.create_user("user_fb_track@example.com", "user_fb_track@example.com", "pwd")
+    conv = ChatbotConversation.objects.create(
+        user=user,
+        current_path="/constatations",
+        messages=[
+            {"role": "user", "content": "Bonjour"},
+            {"id": "msg_1", "role": "assistant", "content": "Bonjour !"},
+        ],
+    )
+
+    client = APIClient()
+    client.force_authenticate(user=user)
+    res_fb = client.post(
+        "/api/chatbot/feedback/",
+        data={"conversationId": str(conv.id), "messageId": "msg_1", "feedback": "up"},
+        format="json",
+    )
+    assert res_fb.status_code == 200
+    fb_log = ActivityLog.objects.using("stats_db").filter(action="chatbot_feedback_envoye").first()
+    assert fb_log is not None
+    assert fb_log.target == "chatbot"
+    assert fb_log.object == str(conv.id)
+    assert fb_log.data["feedback"] == "up"
+
+    client.force_authenticate(user=admin_user)
+    res_del = client.delete(f"/api/chatbot/conversations/{conv.id}/")
+    assert res_del.status_code == 204
+    del_log = (
+        ActivityLog.objects.using("stats_db")
+        .filter(action="chatbot_conversation_supprimee")
+        .first()
+    )
+    assert del_log is not None
+    assert del_log.target == "admin"
+    assert del_log.object == str(conv.id)
+
+
+def test_record_chatbot_sentry_event_sets_tags_and_fingerprint(monkeypatch):
+    from unittest.mock import MagicMock
+
+    import sentry_sdk
+
+    from backend.chatbot.monitoring import record_chatbot_sentry_event
+
+    scope_mock = MagicMock()
+    cm_mock = MagicMock()
+    cm_mock.__enter__.return_value = scope_mock
+    cm_mock.__exit__.return_value = None
+    capture_mock = MagicMock()
+
+    monkeypatch.setattr(sentry_sdk, "isolation_scope", lambda: cm_mock)
+    monkeypatch.setattr(sentry_sdk, "capture_message", capture_mock)
+
+    record_chatbot_sentry_event(
+        event_type="chatbot_llm_rate_limited",
+        provider="mistral",
+        model="mistral-small-latest",
+        level="warning",
+        extra={"status_code": 429},
+    )
+
+    scope_mock.set_tag.assert_any_call("chatbot.event", "chatbot_llm_rate_limited")
+    scope_mock.set_tag.assert_any_call("chatbot.provider", "mistral")
+    scope_mock.set_tag.assert_any_call("chatbot.model", "mistral-small-latest")
+    assert scope_mock.fingerprint == ["chatbot", "chatbot_llm_rate_limited", "mistral", "429"]
+    capture_mock.assert_called_once()

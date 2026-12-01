@@ -42,6 +42,18 @@ class BackofficeChatbotConfigView(ChatbotBackofficeMixin, generics.RetrieveUpdat
             config.provider,
             config.model,
         )
+        self._track(
+            "chatbot_config_modifiee",
+            provider=config.provider,
+            model=config.model,
+            timeout=config.timeout,
+        )
+        self._record_sentry(
+            "chatbot_config_modifiee",
+            provider=config.provider,
+            model=config.model,
+            timeout=config.timeout,
+        )
 
 
 class BackofficeChatbotTestConnectionView(ChatbotBackofficeMixin, APIView):
@@ -57,6 +69,19 @@ class BackofficeChatbotTestConnectionView(ChatbotBackofficeMixin, APIView):
         serializer.is_valid(raise_exception=True)
         config = ChatbotConfig.get_solo()
         payload, http_status = test_llm_connection(config, serializer.validated_data)
+
+        provider = serializer.validated_data.get("provider") or config.provider
+        model = serializer.validated_data.get("model") or config.model
+        success = http_status == status.HTTP_200_OK
+        self._track("chatbot_connexion_testee", provider=provider, model=model, success=success)
+        if not success:
+            self._record_sentry(
+                "chatbot_connexion_echouee",
+                provider=provider,
+                model=model,
+                level="warning",
+                status_code=http_status,
+            )
         return Response(payload, status=http_status)
 
 
@@ -144,3 +169,8 @@ class BackofficeChatbotConversationDetailView(
 
     queryset = ChatbotConversation.objects.select_related("user").all()
     serializer_class = ChatbotConversationDetailSerializer
+
+    def perform_destroy(self, instance):
+        conv_id = str(instance.id)
+        instance.delete()
+        self._track("chatbot_conversation_supprimee", object_id=conv_id)

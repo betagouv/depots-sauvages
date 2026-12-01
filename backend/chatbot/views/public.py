@@ -115,6 +115,11 @@ class ChatbotChatView(ChatbotAuthMixin, APIView):
             response["X-Accel-Buffering"] = "no"
             if conversation:
                 response["X-Conversation-Id"] = str(conversation.id)
+            self._track(
+                "chatbot_message_envoye",
+                object_id=str(conversation.id) if conversation else None,
+                current_path=current_path,
+            )
             return response
         except Exception as e:
             logger.exception("Error executing chatbot stream: %s", e)
@@ -155,6 +160,12 @@ class ChatbotFeedbackView(ChatbotAuthMixin, APIView):
                 {"error": "Message introuvable."},
                 status=status.HTTP_404_NOT_FOUND,
             )
+
+        self._track(
+            "chatbot_feedback_envoye",
+            object_id=str(updated_conv.id),
+            feedback=updated_conv.feedback,
+        )
 
         return Response(
             {

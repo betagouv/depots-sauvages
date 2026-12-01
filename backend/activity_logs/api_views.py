@@ -49,6 +49,11 @@ ACTION_TARGET_MAP = {
     "proconnect_acces_refuse": "auth",
     "proconnect_demande_acces_envoyee": "contact",
     "proconnect_config_modifiee": "admin",
+    "chatbot_config_modifiee": "admin",
+    "chatbot_connexion_testee": "admin",
+    "chatbot_conversation_supprimee": "admin",
+    "chatbot_message_envoye": "chatbot",
+    "chatbot_feedback_envoye": "chatbot",
 }
 
 

@@ -16,6 +16,7 @@ from backend.chatbot.models import (
     ChatbotConfig,
     get_default_system_prompt,
 )
+from backend.chatbot.monitoring import record_chatbot_sentry_event
 from backend.chatbot.retriever import get_retriever
 from backend.chatbot.security import is_safe_external_url
 from backend.chatbot.services import (
@@ -578,6 +579,13 @@ class OpenAICompatibleAIAdapter(BaseAIAdapter):
 
             if resp.status_code == 429:
                 logger.warning("LLM API still rate-limited (429) after retry on %s", url)
+                record_chatbot_sentry_event(
+                    event_type="chatbot_llm_rate_limited",
+                    provider=self.base_url,
+                    model=self.model,
+                    level="warning",
+                    extra={"status_code": 429},
+                )
                 self._close_response(resp)
                 return None, sse_event(
                     {
@@ -591,6 +599,13 @@ class OpenAICompatibleAIAdapter(BaseAIAdapter):
 
             if 300 <= resp.status_code < 400:
                 logger.warning("Blocked HTTP %s redirect from LLM URL %s", resp.status_code, url)
+                record_chatbot_sentry_event(
+                    event_type="chatbot_llm_redirect_blocked",
+                    provider=self.base_url,
+                    model=self.model,
+                    level="warning",
+                    extra={"status_code": resp.status_code},
+                )
                 self._close_response(resp)
                 return None, sse_event(
                     {
@@ -613,6 +628,13 @@ class OpenAICompatibleAIAdapter(BaseAIAdapter):
         except requests.exceptions.Timeout:
             self._close_response(resp)
             logger.warning("Timeout (%ss) during LLM request to %s", self.timeout, url)
+            record_chatbot_sentry_event(
+                event_type="chatbot_llm_timeout",
+                provider=self.base_url,
+                model=self.model,
+                level="warning",
+                extra={"timeout": self.timeout},
+            )
             return None, sse_event(
                 {
                     "type": "error",
@@ -747,6 +769,12 @@ class OpenAICompatibleAIAdapter(BaseAIAdapter):
         allow_private_network = bool(getattr(settings, "DEBUG", False))
         if not is_safe_external_url(self.base_url, allow_private=allow_private_network):
             logger.warning("Blocked unsafe LLM base_url: %s", self.base_url)
+            record_chatbot_sentry_event(
+                event_type="chatbot_llm_ssrf_blocked",
+                provider=self.base_url,
+                model=self.model,
+                level="warning",
+            )
             yield sse_event(
                 {
                     "type": "error",
