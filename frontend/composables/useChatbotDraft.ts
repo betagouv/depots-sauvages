@@ -5,17 +5,14 @@ import { useUserStore } from '@/stores/user'
 import {
   NatureTerrainOptions,
   TypeDepotOptions,
-  VolumeOptions,
   type Constatation,
   type NatureTerrain,
   type TypeDepot,
-  type VolumeDepot,
 } from '@/types/constatation'
 
 export interface ChatbotDraftInput {
   commune?: unknown
   localisationDepot?: unknown
-  volumeDepot?: unknown
   volumeM3?: unknown
   typesDepot?: unknown
   natureTerrain?: unknown
@@ -26,7 +23,6 @@ export interface ChatbotDraftInput {
 export interface MappedChatbotDraft {
   commune?: string
   localisationDepot?: string
-  volumeDepot?: VolumeDepot
   volumeM3?: number
   typesDepot: TypeDepot[]
   natureTerrain: NatureTerrain[]
@@ -48,10 +44,6 @@ const VALID_NATURE_TERRAIN = new Map<string, NatureTerrain>(
 
 const VALID_TYPES_DEPOT = new Map<string, TypeDepot>(
   TypeDepotOptions.map((opt) => [normalizeText(opt.value), opt.value])
-)
-
-const VALID_VOLUME_DEPOT = new Map<string, VolumeDepot>(
-  VolumeOptions.map((opt) => [normalizeText(opt.value), opt.value])
 )
 
 const TYPE_DEPOT_SYNONYMS: Array<[string[], TypeDepot]> = [
@@ -132,7 +124,7 @@ function toStringArray(raw: unknown): unknown[] {
 
 /**
  * Normalizes and filters an AI `propose_constatation_draft` tool payload
- * against canonical frontend options (`NatureTerrainOptions`, `TypeDepotOptions`, `VolumeOptions`).
+ * against canonical frontend options (`NatureTerrainOptions`, `TypeDepotOptions`).
  */
 export function mapToolDraftToConstatation(rawInput: unknown): MappedChatbotDraft {
   const input = (rawInput && typeof rawInput === 'object' ? rawInput : {}) as ChatbotDraftInput
@@ -166,13 +158,6 @@ export function mapToolDraftToConstatation(rawInput: unknown): MappedChatbotDraf
         : NaN
   if (Number.isFinite(rawVolM3) && rawVolM3 > 0) {
     mapped.volumeM3 = rawVolM3
-  }
-
-  if (typeof input.volumeDepot === 'string' && input.volumeDepot.trim()) {
-    const validVol = VALID_VOLUME_DEPOT.get(normalizeText(input.volumeDepot))
-    if (validVol) {
-      mapped.volumeDepot = validVol
-    }
   }
 
   const typesSet = new Set<TypeDepot>()
@@ -219,8 +204,6 @@ export function applyMappedDraftToConstatation(
   if (typeof mapped.volumeM3 === 'number' && !existingVolume) {
     formData.volumeM3 = mapped.volumeM3
     formData.volumeDepot = '' as any
-  } else if (mapped.volumeDepot && !existingVolume && !formData.volumeDepot) {
-    formData.volumeDepot = mapped.volumeDepot
   }
 
   if (mapped.typesDepot.length > 0) {
@@ -370,12 +353,21 @@ export function useChatbotDraft() {
             const savedDraft = await constatationStore.autoSave()
             if (savedDraft?.id) {
               targetPath = `/constatation/${savedDraft.id}`
+            } else if (constatationStore.saveError) {
+              console.warn(
+                'Auto-save of draft before redirect failed, clearing saveError before navigation:',
+                constatationStore.saveError
+              )
+              constatationStore.clearSaveError()
             }
           } catch (err) {
             console.warn(
               'Auto-save of draft before redirect encountered an error, proceeding to form:',
               err
             )
+            if (constatationStore.saveError) {
+              constatationStore.clearSaveError()
+            }
           }
         }
 

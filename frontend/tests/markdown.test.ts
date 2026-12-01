@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { handleMarkdownLinkClick, renderSafeMarkdown } from '../utils/markdown'
+import { isInternalUrl } from '../vue-guillotine/utils/linkUtils.js'
 
 describe('markdown utils', () => {
   describe('renderSafeMarkdown', () => {
@@ -27,6 +28,26 @@ describe('markdown utils', () => {
       expect(html).toContain('href="/se-preparer"')
       expect(html).not.toContain('target="_blank"')
       expect(html).not.toContain('rel="noopener noreferrer"')
+    })
+
+    it('bloque les injections XSS via attributs de liens (href/title) et contrôle /\\n/evil.com', () => {
+      const container = document.createElement('div')
+
+      container.innerHTML = renderSafeMarkdown(
+        '[click](https://evil.com "><img src=x onerror=alert(1)>")'
+      )
+      expect(container.querySelector('img')).toBeNull()
+      expect(container.querySelector('[onerror]')).toBeNull()
+
+      container.innerHTML = renderSafeMarkdown(
+        '<a href="https://evil.com" title="><svg onload=alert(1)>">click</a>'
+      )
+      expect(container.querySelector('svg')).toBeNull()
+      expect(container.querySelector('[onload]')).toBeNull()
+
+      expect(isInternalUrl('/\n/evil.com')).toBe(false)
+      expect(isInternalUrl('/\t/evil.com')).toBe(false)
+      expect(isInternalUrl('//evil.com')).toBe(false)
     })
   })
 

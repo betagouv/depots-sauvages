@@ -7,13 +7,14 @@
     @close="emit('close')"
   >
     <div class="fr-p-1w">
-      <p class="fr-text" v-html="message"></p>
+      <p class="fr-text" v-html="sanitizedMessage"></p>
     </div>
   </DsfrModal>
 </template>
 
 <script setup lang="ts">
 import { DsfrModal } from '@gouvminint/vue-dsfr'
+import DOMPurify from 'dompurify'
 import { computed } from 'vue'
 
 const props = withDefaults(
@@ -37,6 +38,13 @@ const emit = defineEmits<{
   (e: 'close'): void
   (e: 'confirm'): void
 }>()
+
+const sanitizedMessage = computed(() =>
+  DOMPurify.sanitize(props.message, {
+    ALLOWED_TAGS: ['strong', 'em', 'b', 'i', 'code', 'br'],
+    ALLOWED_ATTR: [],
+  })
+)
 
 const modalActions = computed(() => [
   {

@@ -126,7 +126,7 @@ import ProceduresTab from '@/components/backoffice/ProceduresTab.vue'
 import UsersTab from '@/components/backoffice/UsersTab.vue'
 
 import { useBackofficeStore } from '@/stores/backoffice'
-import { computed, onMounted } from 'vue'
+import { computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 const store = useBackofficeStore()
@@ -139,13 +139,17 @@ const selectedProcedureId = computed(() => {
   return id ? parseInt(id as string, 10) : null
 })
 
-onMounted(async () => {
-  if (currentTab.value === 'dashboard') {
-    await store.fetchDashboardStats()
-  } else if (currentTab.value === 'list' || currentTab.value === 'detail') {
-    await store.fetchProcedures()
-  }
-})
+watch(
+  currentTab,
+  async (tab) => {
+    if (tab === 'dashboard') {
+      await store.fetchDashboardStats()
+    } else if (tab === 'list' || tab === 'detail') {
+      await store.fetchProcedures()
+    }
+  },
+  { immediate: true }
+)
 
 const viewDetail = (id: number) => {
   router.push({

@@ -19,11 +19,9 @@
         <span class="recap-label">Déchets :</span>
         <span class="recap-value">{{ mappedDraft.typesDepot.join(', ') }}</span>
       </li>
-      <li v-if="typeof mappedDraft.volumeM3 === 'number' || mappedDraft.volumeDepot">
+      <li v-if="typeof mappedDraft.volumeM3 === 'number'">
         <span class="recap-label">Volume estimé :</span>
-        <span class="recap-value">
-          {{ typeof mappedDraft.volumeM3 === 'number' ? `${mappedDraft.volumeM3} m³` : mappedDraft.volumeDepot }}
-        </span>
+        <span class="recap-value">{{ mappedDraft.volumeM3 }} m³</span>
       </li>
       <li v-if="mappedDraft.localisationDepot">
         <span class="recap-label">Lieu :</span>

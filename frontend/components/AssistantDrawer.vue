@@ -310,6 +310,7 @@ watch(
         drawerRef.value?.focus()
       }
     } else if (prevOpen) {
+      closeVolumeModal()
       await nextTick()
       if (
         !skipNextFocusRestore &&

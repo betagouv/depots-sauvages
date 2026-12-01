@@ -66,7 +66,7 @@
     </div>
 
     <div v-else class="fr-grid-row fr-grid-row--gutters">
-      <!-- Section 1 : Paramètres du Modèle & API -->
+      <!-- Section 1: Model & API Settings -->
       <div class="fr-col-12 fr-col-lg-5 fr-mb-3w">
         <div class="fr-card fr-p-3w bo-rule-card config-card">
           <h3 class="fr-h4 fr-mb-2w">
@@ -268,7 +268,7 @@
         </div>
       </div>
 
-      <!-- Section 2 : Prompt Système -->
+      <!-- Section 2: System Prompt -->
       <div class="fr-col-12 fr-col-lg-7 fr-mb-3w">
         <div class="fr-card fr-p-3w bo-rule-card config-card config-card--column">
           <div class="config-header-inline fr-mb-2w">

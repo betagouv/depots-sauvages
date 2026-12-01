@@ -14,17 +14,16 @@ export const INTERNAL_HOSTS = [
 export const NEW_WINDOW_MENTION = 'nouvelle fenêtre'
 
 export function isInternalUrl(url) {
-  if (!url) return false
+  if (!url || typeof url !== 'string') return false
+  if (/[\u0000-\u001f\u007f]/.test(url)) return false
   const trimmed = url.trim()
-  if (
-    (trimmed.startsWith('/') && !trimmed.startsWith('//') && !trimmed.startsWith('/\\')) ||
-    trimmed.startsWith('#') ||
-    trimmed.startsWith('mailto:') ||
-    trimmed.startsWith('tel:')
-  )
+  if (!trimmed) return false
+  if (trimmed.startsWith('#') || trimmed.startsWith('mailto:') || trimmed.startsWith('tel:')) {
     return true
+  }
   try {
-    const parsed = new URL(trimmed, 'https://protect-envi.beta.gouv.fr')
+    const parsed = new URL(trimmed, 'https://sentinel.invalid')
+    if (parsed.hostname === 'sentinel.invalid') return true
     if (INTERNAL_HOSTS.includes(parsed.hostname)) return true
     if (typeof window !== 'undefined' && window.location?.hostname) {
       if (parsed.hostname === window.location.hostname) return true

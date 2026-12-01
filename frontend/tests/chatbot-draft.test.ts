@@ -43,7 +43,6 @@ describe('mapToolDraftToConstatation', () => {
       commune: '  Lyon  ',
       localisationDepot: 'Chemin rural 4',
       volumeM3: '4.5',
-      volumeDepot: 'Entre 3 et 10m3',
       natureTerrain: ['domaine public', 'propriété privée', 'forêt domaniale', 'valeur inconnue'],
       typesDepot: ['gravats', 'pneu', 'déchets verts', 'electromenager', 'déchet imaginaire'],
       auteurIdentifie: false,
@@ -53,7 +52,6 @@ describe('mapToolDraftToConstatation', () => {
     expect(mapped.commune).toBe('Lyon')
     expect(mapped.localisationDepot).toBe('Chemin rural 4')
     expect(mapped.volumeM3).toBe(4.5)
-    expect(mapped.volumeDepot).toBe('Entre 3 et 10m3')
     expect(mapped.natureTerrain).toEqual(['Terrain public', 'Terrain privé', 'Forêt domaniale'])
     expect(mapped.typesDepot).toEqual(['Gravats', 'Pneus', 'Déchets verts', 'Électroménager'])
     expect(mapped.auteurIdentifie).toBe(false)

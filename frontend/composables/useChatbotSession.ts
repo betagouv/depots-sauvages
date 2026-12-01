@@ -212,7 +212,6 @@ export function useChatbotSession() {
     if (data.commune) ctx.commune = data.commune
     if (data.localisationDepot) ctx.localisationDepot = data.localisationDepot
     if (typeof data.volumeM3 === 'number') ctx.volumeM3 = data.volumeM3
-    else if (data.volumeDepot) ctx.volumeDepot = data.volumeDepot
     if (Array.isArray(data.typesDepot) && data.typesDepot.length > 0) {
       ctx.typesDepot = data.typesDepot
     }

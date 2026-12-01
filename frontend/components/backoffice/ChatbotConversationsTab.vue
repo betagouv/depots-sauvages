@@ -1,6 +1,6 @@
 <template>
   <div class="fr-tabs__panel fr-tabs__panel--selected" role="tabpanel" tabindex="0">
-    <!-- Entête avec statistiques clés -->
+    <!-- Header with key statistics -->
     <div class="bo-header-row fr-mb-3w">
       <div class="bo-header-row__title">
         <h2 class="fr-h3 fr-mb-1v">
@@ -33,7 +33,7 @@
       <p>{{ errorMessage }}</p>
     </div>
 
-    <!-- Tuiles d'indicateurs rapides (KPIs) -->
+    <!-- Quick KPI indicator tiles -->
     <div class="fr-grid-row fr-grid-row--gutters fr-mb-3w">
       <div class="fr-col-12 fr-col-sm-6 fr-col-md-3">
         <div class="fr-card fr-p-2w kpi-card">
@@ -61,7 +61,7 @@
       </div>
     </div>
 
-    <!-- Barre de filtres et recherche -->
+    <!-- Filters and search bar -->
     <div class="bo-filter-bar-container fr-mb-3w">
       <div class="bo-search-row">
         <label class="bo-filter-label" for="conv-search-input">Rechercher</label>
@@ -108,7 +108,7 @@
       </div>
     </div>
 
-    <!-- Barre d'état & Pagination -->
+    <!-- Status bar & pagination -->
     <div class="fr-mb-2w bo-info-bar conv-info-bar">
       <span class="fr-text--sm fr-text-mention--grey fr-mb-0">
         <strong>{{ totalCount }}</strong> conversation(s) trouvée(s)
@@ -122,7 +122,7 @@
       />
     </div>
 
-    <!-- Tableau des conversations -->
+    <!-- Conversations table -->
     <div class="bo-table-container">
       <table class="bo-table">
         <thead>
@@ -207,7 +207,7 @@
       </table>
     </div>
 
-    <!-- Modale DSFR de détail / Lecture du fil de discussion -->
+    <!-- DSFR detail modal / Conversation thread viewer -->
     <DsfrModal
       :opened="Boolean(selectedConversation)"
       title="Conversation Chatbot"

@@ -1,6 +1,6 @@
 import { createTestingPinia } from '@pinia/testing'
 import { mount } from '@vue/test-utils'
-import { reactive } from 'vue'
+import { nextTick, reactive } from 'vue'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import BackofficePage from '../pages/backoffice.vue'
 import { useBackofficeStore } from '../stores/backoffice'
@@ -69,5 +69,21 @@ describe('BackofficePage - chargement conditionnel par onglet', () => {
     expect(storeDash.fetchDashboardStats).toHaveBeenCalledTimes(1)
     expect(storeDash.fetchProcedures).not.toHaveBeenCalled()
     wDash.unmount()
+  })
+
+  it('charge les stats lors de la navigation dynamique de chatbot vers dashboard', async () => {
+    route.meta = { tab: 'chatbot' }
+    const pinia = createTestingPinia({ stubActions: true })
+    const store = useBackofficeStore(pinia)
+    const wrapper = mount(BackofficePage, { global: { plugins: [pinia], stubs } })
+
+    expect(store.fetchDashboardStats).not.toHaveBeenCalled()
+    expect(store.fetchProcedures).not.toHaveBeenCalled()
+
+    route.meta = { tab: 'dashboard' }
+    await nextTick()
+
+    expect(store.fetchDashboardStats).toHaveBeenCalledTimes(1)
+    wrapper.unmount()
   })
 })
