@@ -162,6 +162,7 @@ class ChatbotConversationListSerializer(serializers.ModelSerializer):
     messages_count = serializers.SerializerMethodField()
     first_user_message = serializers.SerializerMethodField()
     last_user_message = serializers.SerializerMethodField()
+    has_annotation = serializers.ReadOnlyField()
 
     class Meta:
         model = ChatbotConversation
@@ -175,8 +176,10 @@ class ChatbotConversationListSerializer(serializers.ModelSerializer):
             "last_user_message",
             "has_draft_proposed",
             "feedback",
-            "created_at",
-            "updated_at",
+            "has_annotation",
+            "annotation_reviewed",
+            "created",
+            "modified",
         ]
 
     def get_user_email(self, obj) -> str:
@@ -211,4 +214,17 @@ class ChatbotConversationListSerializer(serializers.ModelSerializer):
 
 class ChatbotConversationDetailSerializer(ChatbotConversationListSerializer):
     class Meta(ChatbotConversationListSerializer.Meta):
-        fields = ChatbotConversationListSerializer.Meta.fields + ["messages"]
+        fields = ChatbotConversationListSerializer.Meta.fields + ["messages", "admin_annotation"]
+
+
+class ChatbotConversationAnnotationSerializer(serializers.ModelSerializer):
+    admin_annotation = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        max_length=5000,
+    )
+    annotation_reviewed = serializers.BooleanField(required=False)
+
+    class Meta:
+        model = ChatbotConversation
+        fields = ["admin_annotation", "annotation_reviewed"]

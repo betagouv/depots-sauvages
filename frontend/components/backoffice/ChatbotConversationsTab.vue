@@ -100,6 +100,34 @@
           </select>
         </div>
 
+        <div class="bo-filter-group-vertical">
+          <label class="bo-filter-label" for="filter-annotated">Annotation</label>
+          <select
+            id="filter-annotated"
+            v-model="filters.annotated"
+            class="fr-select"
+            @change="applyFilters"
+          >
+            <option value="">Toutes</option>
+            <option value="true">Annotées</option>
+            <option value="false">Non annotées</option>
+          </select>
+        </div>
+
+        <div class="bo-filter-group-vertical">
+          <label class="bo-filter-label" for="filter-reviewed">Traitement</label>
+          <select
+            id="filter-reviewed"
+            v-model="filters.reviewed"
+            class="fr-select"
+            @change="applyFilters"
+          >
+            <option value="">Tous</option>
+            <option value="false">À traiter</option>
+            <option value="true">Traitées</option>
+          </select>
+        </div>
+
         <div class="bo-filter-group-vertical conv-filter-actions">
           <button type="button" class="fr-btn fr-btn--secondary fr-btn--sm" @click="resetFilters">
             Réinitialiser
@@ -112,6 +140,9 @@
     <div class="fr-mb-2w bo-info-bar conv-info-bar">
       <span class="fr-text--sm fr-text-mention--grey fr-mb-0">
         <strong>{{ totalCount }}</strong> conversation(s) trouvée(s)
+        <span v-if="isLoading && conversations.length > 0" class="fr-ml-1w" role="status">
+          (Actualisation...)
+        </span>
       </span>
 
       <DsfrPagination
@@ -134,17 +165,18 @@
             <th scope="col" class="conv-cell-center">Nb échanges</th>
             <th scope="col" class="conv-cell-center">Brouillon</th>
             <th scope="col" class="conv-cell-center">Avis</th>
+            <th scope="col" class="conv-cell-center">Annotation</th>
             <th scope="col" class="conv-cell-right">Action</th>
           </tr>
         </thead>
-        <tbody>
-          <tr v-if="isLoading">
-            <td colspan="8" class="conv-cell-center fr-py-3w" role="status" aria-live="polite">
+        <tbody :class="{ 'table-body--loading': isLoading && conversations.length > 0 }">
+          <tr v-if="isLoading && conversations.length === 0">
+            <td colspan="9" class="conv-cell-center fr-py-3w" role="status" aria-live="polite">
               Chargement des conversations...
             </td>
           </tr>
-          <tr v-else-if="conversations.length === 0">
-            <td colspan="8" class="conv-cell-center fr-py-3w fr-text-mention--grey">
+          <tr v-else-if="!isLoading && conversations.length === 0">
+            <td colspan="9" class="conv-cell-center fr-py-3w fr-text-mention--grey">
               Aucune conversation trouvée pour ces critères.
             </td>
           </tr>
@@ -155,7 +187,7 @@
             @click="openDetail(conv.id)"
           >
             <td class="fr-text--xs whitespace-nowrap">
-              <strong>{{ formatDate(conv.updated_at) }}</strong>
+              <strong>{{ formatDate(conv.modified) }}</strong>
             </td>
             <td>
               <div class="fr-text--xs fr-text--bold">{{ conv.user_name || 'Agent' }}</div>
@@ -183,6 +215,21 @@
               <span v-if="conv.feedback === 'up'" title="Utile" aria-label="Utile">👍</span>
               <span v-else-if="conv.feedback === 'down'" title="À améliorer" aria-label="À améliorer">
                 👎
+              </span>
+              <span v-else class="fr-text-mention--grey">—</span>
+            </td>
+            <td class="fr-text--xs conv-cell-center whitespace-nowrap">
+              <span
+                v-if="conv.annotation_reviewed"
+                class="fr-badge fr-badge--sm fr-badge--success fr-badge--no-icon"
+              >
+                Traitée
+              </span>
+              <span
+                v-else-if="conv.has_annotation"
+                class="fr-badge fr-badge--sm fr-badge--info fr-badge--no-icon"
+              >
+                Annotée
               </span>
               <span v-else class="fr-text-mention--grey">—</span>
             </td>
@@ -218,8 +265,8 @@
       <div v-if="selectedConversation">
         <p class="fr-text--xs fr-text-mention--grey fr-mb-2w">
           Utilisateur : <strong>{{ selectedConversation.user_email }}</strong> | Page :
-          <code>{{ selectedConversation.current_path || '/' }}</code> | Dernier message :
-          {{ formatDate(selectedConversation.updated_at) }}
+          <code>{{ selectedConversation.current_path || '/' }}</code> | Dernière modification :
+          {{ formatDate(selectedConversation.modified) }}
         </p>
 
         <div class="conversation-modal-body fr-p-2w">
@@ -262,6 +309,63 @@
             </div>
           </div>
         </div>
+
+        <div class="annotation-section fr-mt-3w fr-p-2w">
+          <div class="fr-input-group fr-mb-2w">
+            <label class="fr-label" for="conv-admin-annotation">
+              Annotation équipe (usage interne)
+              <span class="fr-hint-text">
+                Notez les points d'amélioration ou corrections à intégrer dans la base de
+                connaissances.
+              </span>
+            </label>
+            <textarea
+              id="conv-admin-annotation"
+              v-model="annotationForm.text"
+              class="fr-input"
+              rows="3"
+              maxlength="5000"
+              placeholder="Ex. : Préciser la procédure L.541-3 dans la FAQ..."
+            ></textarea>
+          </div>
+
+          <div class="fr-checkbox-group fr-checkbox-group--sm fr-mb-2w">
+            <input
+              id="conv-annotation-reviewed"
+              v-model="annotationForm.reviewed"
+              type="checkbox"
+            />
+            <label class="fr-label" for="conv-annotation-reviewed">
+              Prise en compte / Traitée
+            </label>
+          </div>
+
+          <div class="annotation-section__actions">
+            <button
+              type="button"
+              class="fr-btn fr-btn--sm"
+              :disabled="isSavingAnnotation"
+              @click="saveAnnotation"
+            >
+              {{ isSavingAnnotation ? 'Enregistrement...' : 'Enregistrer' }}
+            </button>
+          </div>
+
+          <p
+            v-if="annotationSuccessMessage"
+            class="fr-text--xs text-success fr-mt-1w fr-mb-0 conv-cell-center"
+            role="status"
+          >
+            {{ annotationSuccessMessage }}
+          </p>
+          <p
+            v-if="annotationErrorMessage"
+            class="fr-text--xs text-danger fr-mt-1w fr-mb-0 conv-cell-center"
+            role="alert"
+          >
+            {{ annotationErrorMessage }}
+          </p>
+        </div>
       </div>
     </DsfrModal>
 
@@ -286,6 +390,7 @@ import {
   deleteChatbotConversation,
   getChatbotConversationDetail,
   getChatbotConversations,
+  updateChatbotConversationAnnotation,
   type ChatbotConversationDetail,
   type ChatbotConversationSummary,
 } from '@/services/api'
@@ -310,10 +415,19 @@ const filters = reactive({
   search: '',
   hasDraft: '',
   feedback: '',
+  annotated: '',
+  reviewed: '',
 })
 
 const selectedConversation = ref<ChatbotConversationDetail | null>(null)
 const conversationToDelete = ref<string | null>(null)
+const annotationForm = reactive({
+  text: '',
+  reviewed: false,
+})
+const isSavingAnnotation = ref(false)
+const annotationSuccessMessage = ref('')
+const annotationErrorMessage = ref('')
 
 const totalPages = computed(() => Math.ceil(totalCount.value / pageSize.value) || 1)
 
@@ -350,6 +464,8 @@ const fetchConversations = async () => {
       search: filters.search.trim() || undefined,
       has_draft: filters.hasDraft || undefined,
       feedback: filters.feedback || undefined,
+      annotated: filters.annotated || undefined,
+      reviewed: filters.reviewed || undefined,
     })
     if (requestId !== latestFetchId) return
 
@@ -394,6 +510,8 @@ const resetFilters = () => {
   filters.search = ''
   filters.hasDraft = ''
   filters.feedback = ''
+  filters.annotated = ''
+  filters.reviewed = ''
   page.value = 1
   fetchConversations()
 }
@@ -408,10 +526,14 @@ const changePage = (newPage: number) => {
 const openDetail = async (id: string) => {
   const detailReqId = ++latestDetailId
   errorMessage.value = ''
+  annotationSuccessMessage.value = ''
+  annotationErrorMessage.value = ''
   try {
     const detail = await getChatbotConversationDetail(id)
     if (detailReqId !== latestDetailId) return
     selectedConversation.value = detail
+    annotationForm.text = detail.admin_annotation || ''
+    annotationForm.reviewed = Boolean(detail.annotation_reviewed)
   } catch (err: unknown) {
     if (detailReqId !== latestDetailId) return
     console.error('Error fetching conversation detail:', err)
@@ -419,6 +541,40 @@ const openDetail = async (id: string) => {
       err,
       'Impossible de charger le détail de cette conversation.'
     )
+  }
+}
+
+const saveAnnotation = async () => {
+  if (!selectedConversation.value || isSavingAnnotation.value) return
+  isSavingAnnotation.value = true
+  annotationSuccessMessage.value = ''
+  annotationErrorMessage.value = ''
+  try {
+    const updated = await updateChatbotConversationAnnotation(selectedConversation.value.id, {
+      admin_annotation: annotationForm.text,
+      annotation_reviewed: annotationForm.reviewed,
+    })
+    selectedConversation.value = updated
+    annotationForm.text = updated.admin_annotation || ''
+    annotationForm.reviewed = Boolean(updated.annotation_reviewed)
+    const idx = conversations.value.findIndex((c) => c.id === updated.id)
+    if (idx !== -1) {
+      conversations.value[idx] = {
+        ...conversations.value[idx],
+        has_annotation: updated.has_annotation,
+        annotation_reviewed: updated.annotation_reviewed,
+        modified: updated.modified,
+      }
+    }
+    selectedConversation.value = null
+  } catch (err: unknown) {
+    console.error('Error saving conversation annotation:', err)
+    annotationErrorMessage.value = extractApiErrorMessage(
+      err,
+      "Impossible d'enregistrer l'annotation."
+    )
+  } finally {
+    isSavingAnnotation.value = false
   }
 }
 
@@ -501,6 +657,13 @@ onMounted(() => {
   align-items: center;
   flex-wrap: wrap;
   gap: 1rem;
+  min-height: 2.5rem;
+}
+
+.table-body--loading {
+  opacity: 0.55;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
 }
 
 .conv-cell-center {
@@ -607,5 +770,16 @@ onMounted(() => {
   background-color: #f0f2f8;
   border-radius: 4px;
   border-left: 3px solid var(--text-action-high-blue-france, #000091);
+}
+
+.annotation-section {
+  background-color: var(--background-alt-grey, #f6f6f6);
+  border: 1px solid var(--border-default-grey, #e5e5e5);
+  border-radius: 8px;
+}
+
+.annotation-section__actions {
+  display: flex;
+  justify-content: center;
 }
 </style>

@@ -1086,7 +1086,7 @@ def test_purge_chatbot_conversations_command():
     old_conv = ChatbotConversation.objects.create(user=user, current_path="/old")
     recent_conv = ChatbotConversation.objects.create(user=user, current_path="/recent")
     old_date = timezone.now() - timedelta(days=200)
-    ChatbotConversation.objects.filter(pk=old_conv.pk).update(updated_at=old_date)
+    ChatbotConversation.objects.filter(pk=old_conv.pk).update(modified=old_date)
     call_command("purge_chatbot_conversations", "--days=180")
     assert not ChatbotConversation.objects.filter(pk=old_conv.pk).exists()
     assert ChatbotConversation.objects.filter(pk=recent_conv.pk).exists()
@@ -1328,3 +1328,108 @@ def test_record_chatbot_sentry_event_sets_tags_and_fingerprint(monkeypatch):
     scope_mock.set_tag.assert_any_call("chatbot.model", "mistral-small-latest")
     assert scope_mock.fingerprint == ["chatbot", "chatbot_llm_rate_limited", "mistral", "429"]
     capture_mock.assert_called_once()
+
+
+@pytest.mark.django_db
+def test_backoffice_conversation_annotation_patch_and_security():
+    User = get_user_model()
+    normal_user = User.objects.create_user(username="regular_annot", email="regular@test.fr")
+    admin_user = User.objects.create_user(
+        username="admin_annot", email="admin_annot@test.fr", is_staff=True
+    )
+    original_messages = [{"id": "m1", "role": "user", "content": "Question initiale"}]
+    conv = ChatbotConversation.objects.create(
+        user=normal_user,
+        current_path="/constatations",
+        messages=original_messages,
+        feedback="down",
+        has_draft_proposed=False,
+    )
+    assert conv.has_annotation is False
+    client = APIClient()
+    # Non-staff user gets 403
+    client.force_authenticate(user=normal_user)
+    res_forbidden = client.patch(
+        f"/api/chatbot/conversations/{conv.id}/",
+        {"admin_annotation": "Tentative non admin"},
+        format="json",
+    )
+    assert res_forbidden.status_code == status.HTTP_403_FORBIDDEN
+    # Staff user: PUT is not allowed (405)
+    client.force_authenticate(user=admin_user)
+    res_put = client.put(
+        f"/api/chatbot/conversations/{conv.id}/",
+        {"admin_annotation": "Via PUT"},
+        format="json",
+    )
+    assert res_put.status_code == status.HTTP_405_METHOD_NOT_ALLOWED
+    # Staff user: PATCH updates only admin_annotation & annotation_reviewed, ignoring other fields
+    res_patch = client.patch(
+        f"/api/chatbot/conversations/{conv.id}/",
+        {
+            "admin_annotation": "Ajouter la procédure L.541-3 dans la FAQ.",
+            "annotation_reviewed": True,
+            "messages": [{"id": "hack", "role": "user", "content": "Altéré"}],
+            "feedback": "up",
+            "current_path": "/hacked",
+            "has_draft_proposed": True,
+        },
+        format="json",
+    )
+    assert res_patch.status_code == status.HTTP_200_OK
+    assert res_patch.data["admin_annotation"] == "Ajouter la procédure L.541-3 dans la FAQ."
+    assert res_patch.data["annotation_reviewed"] is True
+    assert res_patch.data["has_annotation"] is True
+    conv.refresh_from_db()
+    assert conv.admin_annotation == "Ajouter la procédure L.541-3 dans la FAQ."
+    assert conv.annotation_reviewed is True
+    assert conv.has_annotation is True
+    assert conv.messages == original_messages
+    assert conv.feedback == "down"
+    assert conv.current_path == "/constatations"
+    assert conv.has_draft_proposed is False
+    assert conv.user_id == normal_user.id
+    # Max length enforcement (> 5000 chars rejected)
+    res_too_long = client.patch(
+        f"/api/chatbot/conversations/{conv.id}/",
+        {"admin_annotation": "a" * 5001},
+        format="json",
+    )
+    assert res_too_long.status_code == status.HTTP_400_BAD_REQUEST
+
+
+@pytest.mark.django_db
+def test_backoffice_conversation_annotation_filters():
+    User = get_user_model()
+    admin_user = User.objects.create_user(
+        username="admin_filter_annot", email="admin_filter_annot@test.fr", is_staff=True
+    )
+    c1 = ChatbotConversation.objects.create(
+        user=admin_user,
+        admin_annotation="À corriger sur les gravats",
+        annotation_reviewed=False,
+    )
+    c2 = ChatbotConversation.objects.create(
+        user=admin_user,
+        admin_annotation="Déjà intégré en FAQ",
+        annotation_reviewed=True,
+    )
+    c3 = ChatbotConversation.objects.create(
+        user=admin_user,
+        admin_annotation="",
+        annotation_reviewed=False,
+    )
+    client = APIClient()
+    client.force_authenticate(user=admin_user)
+    res_annotated = client.get("/api/chatbot/conversations/?annotated=true")
+    assert res_annotated.status_code == status.HTTP_200_OK
+    annotated_ids = {r["id"] for r in res_annotated.data["results"]}
+    assert annotated_ids == {str(c1.id), str(c2.id)}
+    res_not_annotated = client.get("/api/chatbot/conversations/?annotated=false")
+    assert {r["id"] for r in res_not_annotated.data["results"]} == {str(c3.id)}
+    res_reviewed = client.get("/api/chatbot/conversations/?reviewed=true")
+    assert {r["id"] for r in res_reviewed.data["results"]} == {str(c2.id)}
+    res_to_review = client.get("/api/chatbot/conversations/?annotated=true&reviewed=false")
+    assert {r["id"] for r in res_to_review.data["results"]} == {str(c1.id)}
+    res_search = client.get("/api/chatbot/conversations/?search=gravats")
+    assert {r["id"] for r in res_search.data["results"]} == {str(c1.id)}

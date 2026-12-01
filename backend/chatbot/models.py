@@ -7,6 +7,7 @@ from pathlib import Path
 from django.conf import settings
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
+from model_utils.models import TimeStampedModel
 from solo.models import SingletonModel
 
 logger = logging.getLogger(__name__)
@@ -94,7 +95,7 @@ class ChatbotConfig(SingletonModel):
         return f"Configuration Chatbot ({self.provider} - {self.model or 'défaut'})"
 
 
-class ChatbotConversation(models.Model):
+class ChatbotConversation(TimeStampedModel):
     FEEDBACK_CHOICES = [
         ("", "Aucun"),
         ("up", "Utile"),
@@ -141,19 +142,24 @@ class ChatbotConversation(models.Model):
         choices=FEEDBACK_CHOICES,
         verbose_name="Appréciation usager",
     )
-    created_at = models.DateTimeField(
-        auto_now_add=True,
-        verbose_name="Date de début",
+    admin_annotation = models.TextField(
+        blank=True,
+        default="",
+        verbose_name="Annotation administrateur",
     )
-    updated_at = models.DateTimeField(
-        auto_now=True,
-        verbose_name="Dernier échange",
+    annotation_reviewed = models.BooleanField(
+        default=False,
+        verbose_name="Annotation traitée",
     )
 
     class Meta:
         verbose_name = "Conversation Chatbot"
         verbose_name_plural = "Conversations Chatbot"
-        ordering = ["-updated_at"]
+        ordering = ["-modified"]
+
+    @property
+    def has_annotation(self) -> bool:
+        return bool((self.admin_annotation or "").strip())
 
     def __str__(self):
         user_label = (

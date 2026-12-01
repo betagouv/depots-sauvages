@@ -248,11 +248,14 @@ export interface ChatbotConversationSummary {
   last_user_message: string
   has_draft_proposed: boolean
   feedback: 'up' | 'down' | ''
-  created_at: string
-  updated_at: string
+  has_annotation: boolean
+  annotation_reviewed: boolean
+  created: string
+  modified: string
 }
 
 export interface ChatbotConversationDetail extends ChatbotConversationSummary {
+  admin_annotation: string
   messages: Array<{
     id: string
     role: 'user' | 'assistant'
@@ -282,6 +285,8 @@ export const getChatbotConversations = (params: {
   search?: string
   has_draft?: string
   feedback?: string
+  annotated?: string
+  reviewed?: string
 }): Promise<ChatbotConversationsListResponse> => {
   const query = new URLSearchParams()
   if (params.page) query.append('page', params.page.toString())
@@ -289,6 +294,8 @@ export const getChatbotConversations = (params: {
   if (params.search) query.append('search', params.search)
   if (params.has_draft) query.append('has_draft', params.has_draft)
   if (params.feedback) query.append('feedback', params.feedback)
+  if (params.annotated) query.append('annotated', params.annotated)
+  if (params.reviewed) query.append('reviewed', params.reviewed)
 
   const queryString = query.toString() ? `?${query.toString()}` : ''
   return makeRequest(`${API_URLS.chatbotConversations}${queryString}`, 'GET')
@@ -296,6 +303,12 @@ export const getChatbotConversations = (params: {
 
 export const getChatbotConversationDetail = (id: string): Promise<ChatbotConversationDetail> =>
   makeRequest(`${API_URLS.chatbotConversations}${id}/`, 'GET')
+
+export const updateChatbotConversationAnnotation = (
+  id: string,
+  payload: { admin_annotation?: string; annotation_reviewed?: boolean }
+): Promise<ChatbotConversationDetail> =>
+  makeRequest(`${API_URLS.chatbotConversations}${id}/`, 'PATCH', payload)
 
 export const deleteChatbotConversation = (id: string): Promise<void> =>
   makeRequest(`${API_URLS.chatbotConversations}${id}/`, 'DELETE')

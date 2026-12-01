@@ -92,7 +92,7 @@ class ChatbotChatView(ChatbotAuthMixin, APIView):
             conversation.messages = sanitize_client_messages_for_storage(
                 messages, conversation.messages or []
             )
-            conversation.save(update_fields=["messages", "current_path", "updated_at"])
+            conversation.save(update_fields=["messages", "current_path", "modified"])
         except Exception as e:
             logger.warning("Could not initialize ChatbotConversation: %s", e)
         safe_context = build_safe_user_context(

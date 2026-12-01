@@ -3,6 +3,8 @@
 import uuid
 
 import django.db.models.deletion
+import django.utils.timezone
+import model_utils.fields
 from django.conf import settings
 from django.db import migrations, models
 
@@ -107,6 +109,18 @@ class Migration(migrations.Migration):
             name="ChatbotConversation",
             fields=[
                 (
+                    "created",
+                    model_utils.fields.AutoCreatedField(
+                        default=django.utils.timezone.now, editable=False, verbose_name="created"
+                    ),
+                ),
+                (
+                    "modified",
+                    model_utils.fields.AutoLastModifiedField(
+                        default=django.utils.timezone.now, editable=False, verbose_name="modified"
+                    ),
+                ),
+                (
                     "id",
                     models.UUIDField(
                         default=uuid.uuid4,
@@ -149,10 +163,15 @@ class Migration(migrations.Migration):
                     ),
                 ),
                 (
-                    "created_at",
-                    models.DateTimeField(auto_now_add=True, verbose_name="Date de début"),
+                    "admin_annotation",
+                    models.TextField(
+                        blank=True, default="", verbose_name="Annotation administrateur"
+                    ),
                 ),
-                ("updated_at", models.DateTimeField(auto_now=True, verbose_name="Dernier échange")),
+                (
+                    "annotation_reviewed",
+                    models.BooleanField(default=False, verbose_name="Annotation traitée"),
+                ),
                 (
                     "user",
                     models.ForeignKey(
@@ -168,7 +187,7 @@ class Migration(migrations.Migration):
             options={
                 "verbose_name": "Conversation Chatbot",
                 "verbose_name_plural": "Conversations Chatbot",
-                "ordering": ["-updated_at"],
+                "ordering": ["-modified"],
             },
         ),
     ]

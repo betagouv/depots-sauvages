@@ -180,7 +180,7 @@ def find_user_conversation(user, raw_conv_id=None):
         if not conv_uuid:
             return None
         return ChatbotConversation.objects.filter(id=conv_uuid, user=user).first()
-    return ChatbotConversation.objects.filter(user=user).order_by("-updated_at").first()
+    return ChatbotConversation.objects.filter(user=user).order_by("-modified").first()
 
 
 def find_target_message(msgs, message_id=None, message_index=None):
@@ -220,7 +220,7 @@ def apply_conversation_feedback(conv, feedback_val: str, message_id=None, messag
     else:
         conv.feedback = ""
     conv.messages = msgs
-    conv.save(update_fields=["messages", "feedback", "updated_at"])
+    conv.save(update_fields=["messages", "feedback", "modified"])
     return conv
 
 
@@ -282,7 +282,7 @@ def persist_sse_stream(raw_stream_gen, conversation):
                         for tc in assistant_tool_calls
                     ):
                         target_conv.has_draft_proposed = True
-                    target_conv.save(update_fields=["messages", "has_draft_proposed", "updated_at"])
+                    target_conv.save(update_fields=["messages", "has_draft_proposed", "modified"])
             except Exception as save_err:
                 logger.warning("Failed to persist assistant reply: %s", save_err)
 

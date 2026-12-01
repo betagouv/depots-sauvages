@@ -24,7 +24,7 @@ class Command(BaseCommand):
         if days <= 0:
             raise CommandError("Le paramètre --days doit être un entier strictement positif (> 0).")
         cutoff = timezone.now() - timedelta(days=days)
-        deleted_count, _ = ChatbotConversation.objects.filter(updated_at__lt=cutoff).delete()
+        deleted_count, _ = ChatbotConversation.objects.filter(modified__lt=cutoff).delete()
         self.stdout.write(
             self.style.SUCCESS(
                 f"{deleted_count} chatbot conversation(s) older than {days} days deleted."

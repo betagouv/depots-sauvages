@@ -9,6 +9,7 @@ from rest_framework.views import APIView
 from backend.chatbot.models import ChatbotConfig, ChatbotConversation
 from backend.chatbot.serializers import (
     ChatbotConfigSerializer,
+    ChatbotConversationAnnotationSerializer,
     ChatbotConversationDetailSerializer,
     ChatbotConversationListSerializer,
     ChatbotTestConnectionSerializer,
@@ -108,6 +109,7 @@ class BackofficeChatbotConversationListView(ChatbotBackofficeMixin, generics.Lis
                 | Q(user__last_name__icontains=search)
                 | Q(current_path__icontains=search)
                 | Q(messages_text__icontains=search)
+                | Q(admin_annotation__icontains=search)
             )
         has_draft = (params.get("has_draft") or "").strip().lower()
         if has_draft == "true":
@@ -119,6 +121,16 @@ class BackofficeChatbotConversationListView(ChatbotBackofficeMixin, generics.Lis
             qs = qs.filter(feedback=feedback_filter)
         elif feedback_filter == "none":
             qs = qs.filter(feedback="")
+        annotated_filter = (params.get("annotated") or "").strip().lower()
+        if annotated_filter == "true":
+            qs = qs.exclude(admin_annotation="")
+        elif annotated_filter == "false":
+            qs = qs.filter(admin_annotation="")
+        reviewed_filter = (params.get("reviewed") or "").strip().lower()
+        if reviewed_filter == "true":
+            qs = qs.filter(annotation_reviewed=True)
+        elif reviewed_filter == "false":
+            qs = qs.filter(annotation_reviewed=False)
         return qs
 
     def list(self, request, *args, **kwargs):
@@ -154,14 +166,39 @@ class BackofficeChatbotConversationListView(ChatbotBackofficeMixin, generics.Lis
 
 
 class BackofficeChatbotConversationDetailView(
-    ChatbotBackofficeMixin, generics.RetrieveDestroyAPIView
+    ChatbotBackofficeMixin, generics.RetrieveUpdateDestroyAPIView
 ):
     """
-    Detailed view or deletion of a chatbot conversation in the backoffice.
+    Detailed view, annotation update (PATCH only), or deletion of a chatbot conversation
+    in the backoffice.
     """
 
+    http_method_names = ["get", "patch", "delete", "head", "options"]
     queryset = ChatbotConversation.objects.select_related("user").all()
     serializer_class = ChatbotConversationDetailSerializer
+
+    def get_serializer_class(self):
+        if self.request.method == "PATCH":
+            return ChatbotConversationAnnotationSerializer
+        return ChatbotConversationDetailSerializer
+
+    def patch(self, request, *args, **kwargs):
+        instance = self.get_object()
+        serializer = self.get_serializer(instance, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        for field_name, field_value in serializer.validated_data.items():
+            setattr(instance, field_name, field_value)
+        instance.save(update_fields=["admin_annotation", "annotation_reviewed", "modified"])
+        self.track_activity(
+            "chatbot_conversation_annotee",
+            object_id=str(instance.id),
+            has_annotation=instance.has_annotation,
+            annotation_reviewed=instance.annotation_reviewed,
+        )
+        return Response(
+            ChatbotConversationDetailSerializer(instance).data,
+            status=status.HTTP_200_OK,
+        )
 
     def perform_destroy(self, instance):
         conv_id = str(instance.id)

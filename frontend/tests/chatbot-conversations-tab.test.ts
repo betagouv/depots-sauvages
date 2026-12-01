@@ -6,6 +6,7 @@ import * as api from '../services/api'
 vi.mock('../services/api', () => ({
   getChatbotConversations: vi.fn(),
   getChatbotConversationDetail: vi.fn(),
+  updateChatbotConversationAnnotation: vi.fn(),
   deleteChatbotConversation: vi.fn(),
 }))
 
@@ -57,8 +58,10 @@ const baseSummary = {
   last_user_message: 'Bonjour\nJ’ai un problème de dépôt sauvage.',
   has_draft_proposed: false,
   feedback: 'up' as const,
-  created_at: '2026-03-01T10:00:00Z',
-  updated_at: '2026-03-01T10:05:00Z',
+  has_annotation: false,
+  annotation_reviewed: false,
+  created: '2026-03-01T10:00:00Z',
+  modified: '2026-03-01T10:05:00Z',
 }
 
 describe('ChatbotConversationsTab.vue', () => {
@@ -82,6 +85,7 @@ describe('ChatbotConversationsTab.vue', () => {
 
     vi.mocked(api.getChatbotConversationDetail).mockResolvedValue({
       ...baseSummary,
+      admin_annotation: '',
       messages: [
         {
           id: 'msg-1',
@@ -212,5 +216,74 @@ describe('ChatbotConversationsTab.vue', () => {
     expect(api.getChatbotConversations).toHaveBeenLastCalledWith(
       expect.objectContaining({ page: 2, page_size: 20 })
     )
+  })
+
+  it('permet d’annoter une conversation et de filtrer par annotation / traitement', async () => {
+    vi.mocked(api.getChatbotConversations).mockResolvedValue({
+      count: 1,
+      page: 1,
+      page_size: 20,
+      stats: {
+        total_conversations: 1,
+        drafts_count: 0,
+        positive_count: 1,
+        negative_count: 0,
+      },
+      results: [baseSummary],
+    })
+    vi.mocked(api.getChatbotConversationDetail).mockResolvedValue({
+      ...baseSummary,
+      admin_annotation: '',
+      messages: [],
+    })
+    vi.mocked(api.updateChatbotConversationAnnotation).mockResolvedValue({
+      ...baseSummary,
+      admin_annotation: 'Enrichir la FAQ sur les gravats',
+      has_annotation: true,
+      annotation_reviewed: true,
+      messages: [],
+    })
+
+    const wrapper = mount(ChatbotConversationsTab, {
+      global: { stubs: globalStubs },
+    })
+
+    await vi.waitFor(() => {
+      expect(wrapper.text()).toContain('agent@test.fr')
+    })
+
+    // Filter by annotated & reviewed
+    await wrapper.find('#filter-annotated').setValue('true')
+    expect(api.getChatbotConversations).toHaveBeenLastCalledWith(
+      expect.objectContaining({ annotated: 'true' })
+    )
+    await wrapper.find('#filter-reviewed').setValue('false')
+    expect(api.getChatbotConversations).toHaveBeenLastCalledWith(
+      expect.objectContaining({ annotated: 'true', reviewed: 'false' })
+    )
+
+    // Open modal & save annotation
+    await wrapper.find('.hover-row').trigger('click')
+    await vi.waitFor(() => {
+      expect(wrapper.find('#conv-admin-annotation').exists()).toBe(true)
+    })
+
+    await wrapper.find('#conv-admin-annotation').setValue('Enrichir la FAQ sur les gravats')
+    await wrapper.find('#conv-annotation-reviewed').setValue(true)
+
+    const saveBtn = wrapper
+      .findAll('button')
+      .find((b) => b.text().trim() === 'Enregistrer')
+    expect(saveBtn).toBeDefined()
+    await saveBtn!.trigger('click')
+
+    await vi.waitFor(() => {
+      expect(api.updateChatbotConversationAnnotation).toHaveBeenCalledWith('test-conv-1', {
+        admin_annotation: 'Enrichir la FAQ sur les gravats',
+        annotation_reviewed: true,
+      })
+      expect(wrapper.find('.dsfr-modal-stub').exists()).toBe(false)
+      expect(wrapper.text()).toContain('Traitée')
+    })
   })
 })

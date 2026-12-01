@@ -36,12 +36,19 @@ class ChatbotConversationAdmin(admin.ModelAdmin):
         "current_path",
         "has_draft_proposed",
         "feedback",
-        "created_at",
-        "updated_at",
+        "annotation_reviewed",
+        "created",
+        "modified",
     )
-    list_filter = ("has_draft_proposed", "feedback", "created_at")
-    search_fields = ("user__email", "user__first_name", "user__last_name", "current_path")
-    readonly_fields = ("id", "created_at", "updated_at")
+    list_filter = ("has_draft_proposed", "feedback", "annotation_reviewed", "created")
+    search_fields = (
+        "user__email",
+        "user__first_name",
+        "user__last_name",
+        "current_path",
+        "admin_annotation",
+    )
+    readonly_fields = ("id", "created", "modified")
     raw_id_fields = ("user",)
     list_per_page = 25
 
