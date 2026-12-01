@@ -15,19 +15,199 @@ IMMATRICULATION_REGEX = re.compile(
     r"par|sur|aux|ans|eur|kg|cm|mm|km|ha)\b)[A-Z]{2,3}[-\s]?\d{2}\b",
     re.IGNORECASE,
 )
+# Contextual vehicle plate (catches foreign plates, typos, or partial masks like "plaque XX-DDD-FF8")
+CONTEXTUAL_IMMATRICULATION_REGEX = re.compile(
+    r"(\b(?:plaque(?:\s+d['’]immatriculation)?|immatriculation|immat\.?|immatricul[ée]e?s?)\b"
+    r"\s*(?::|est|n°|num[ée]ro)?\s*)"
+    r"([A-Za-z0-9]{1,4}(?:-[A-Za-z0-9]{1,4}){1,2})\b",
+    re.IGNORECASE,
+)
+# French postal addresses (e.g. "4 rue de paris", "12 bis avenue Victor Hugo, 75016 Paris")
+_ADDRESS_STOP_WORDS = (
+    r"et|ou|mais|donc|car|qui|que|qu['’]|dont|o[ùu]|il|elle|ils|elles|on|nous|vous|"
+    r"est|sont|a|ont|[ée]tait|habite|jette|d[ée]pose|pour|avec|sans|dans|par"
+)
+ADDRESS_REGEX = re.compile(
+    r"\b\d{1,4}(?:\s*(?:bis|ter|quater))?\s+"
+    r"(?:rue|avenue|av\.?|boulevard|bd\.?|impasse|all[ée]e|chemin|route|rte\.?|"
+    r"place|pl\.?|square|sq\.?|lieu-dit|cours|passage|voie|quai|faubourg|fbg\.?|"
+    r"r[ée]sidence|lotissement|hameau|sentier|traverse)\b"
+    r"(?:\s+(?:de\s+la|de\s+l['’]|du|des|de|d['’]|le|la|les|l['’]|aux|au|en|sur|sous))?"
+    rf"(?:\s+(?!\b(?:{_ADDRESS_STOP_WORDS})\b)[A-Za-zÀ-ÖØ-öø-ÿ0-9'’-]+){{1,4}}"
+    r"(?:\s*,?\s*\d{5}(?:\s+[A-Za-zÀ-ÖØ-öø-ÿ'’-]+){1,3})?",
+    re.IGNORECASE,
+)
+# Nominative person names with civility (e.g. "M. Dupont", "Mme Marie Martin")
+CIVILITE_NAME_REGEX = re.compile(
+    r"\b(?:M\.|Mr\.?|Mme\.?|Mlle\.?|Monsieur|Madame|Mademoiselle)\s+"
+    r"[A-ZÀ-ÖØ-Þ][a-zà-öø-ÿ'’-]+(?:\s+[A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ'’-]+){0,2}\b"
+)
+# "Prénom NOM" pattern with uppercase surname (e.g. "Arthur POLLUEUR")
+PRENOM_NOM_MAJ_REGEX = re.compile(
+    r"\b([A-ZÀ-ÖØ-Þ][a-zà-öø-ÿ]+(?:-[A-ZÀ-ÖØ-Þ][a-zà-öø-ÿ]+)?)\s+"
+    r"([A-ZÀ-ÖØ-Þ]{2,}(?:-[A-ZÀ-ÖØ-Þ]{2,})?)\b"
+)
+_EXCLUDED_FIRST_WORDS = frozenset(
+    {
+        "Le",
+        "La",
+        "Les",
+        "Un",
+        "Une",
+        "Des",
+        "Du",
+        "Au",
+        "Aux",
+        "En",
+        "Et",
+        "Ou",
+        "Mais",
+        "Pour",
+        "Par",
+        "Sur",
+        "Sous",
+        "Dans",
+        "Avec",
+        "Sans",
+        "Chez",
+        "Vers",
+        "De",
+        "Ce",
+        "Cet",
+        "Cette",
+        "Ces",
+        "Mon",
+        "Ma",
+        "Mes",
+        "Son",
+        "Sa",
+        "Ses",
+        "Notre",
+        "Votre",
+        "Leur",
+        "Qui",
+        "Que",
+        "Quel",
+        "Quelle",
+        "Voici",
+        "Voilà",
+        "Bonjour",
+        "Bonsoir",
+        "Merci",
+        "Oui",
+        "Non",
+        "Si",
+        "Il",
+        "Elle",
+        "On",
+        "Nous",
+        "Vous",
+        "Ils",
+        "Elles",
+        "Je",
+        "Tu",
+        "Article",
+        "Art",
+        "Code",
+        "Dossier",
+        "Rapport",
+        "Lettre",
+        "Arrêté",
+        "Titre",
+        "Dépôt",
+        "Déchet",
+        "Déchets",
+        "Terrain",
+        "Plaque",
+        "Numéro",
+        "Adresse",
+        "Commune",
+        "Mairie",
+        "Agent",
+        "Auteur",
+        "Stop",
+        "Assistant",
+        "Procédure",
+        "Service",
+        "Police",
+        "Gendarmerie",
+        "Préfet",
+        "Maire",
+    }
+)
+_EXCLUDED_UPPERCASE_ACRONYMS = frozenset(
+    {
+        "VHU",
+        "LRAR",
+        "NPAI",
+        "EPCI",
+        "OFB",
+        "ONF",
+        "SDS",
+        "CE",
+        "CGCT",
+        "RGPD",
+        "PII",
+        "ID",
+        "IA",
+        "FAQ",
+        "SIV",
+        "FNI",
+        "VIN",
+        "SIRET",
+        "SIREN",
+        "AR",
+        "PV",
+        "OPJ",
+        "APJA",
+        "ASVP",
+        "PM",
+        "DREAL",
+        "DDT",
+        "DDTM",
+        "ADEME",
+        "DINUM",
+        "API",
+        "URL",
+        "PDF",
+        "EUR",
+        "TTC",
+        "HT",
+        "M3",
+        "CGU",
+        "TV",
+        "TVA",
+        "SA",
+        "SAS",
+        "SARL",
+        "EURL",
+    }
+)
+
+
+def _scrub_prenom_nom_maj(match):
+    first, last = match.group(1), match.group(2)
+    if first in _EXCLUDED_FIRST_WORDS or last in _EXCLUDED_UPPERCASE_ACRONYMS:
+        return match.group(0)
+    return "[NOM_MASQUÉ]"
 
 
 def scrub_pii(text):
     """
     Remove or mask nominative and sensitive data (emails, phone numbers,
-    SIRET/SIREN numbers, vehicle registration plates) before forwarding to LLM.
+    SIRET/SIREN numbers, vehicle registration plates, postal addresses,
+    and nominative person names) before forwarding to LLM or storing.
     """
     if not text or not isinstance(text, str):
         return ""
     scrubbed = EMAIL_REGEX.sub("[EMAIL_MASQUÉ]", text)
     scrubbed = PHONE_REGEX.sub("[TÉL_MASQUÉ]", scrubbed)
     scrubbed = SIRET_SIREN_REGEX.sub("[SIRET/SIREN_MASQUÉ]", scrubbed)
+    scrubbed = CONTEXTUAL_IMMATRICULATION_REGEX.sub(r"\1[IMMATRICULATION_MASQUÉE]", scrubbed)
     scrubbed = IMMATRICULATION_REGEX.sub("[IMMATRICULATION_MASQUÉE]", scrubbed)
+    scrubbed = ADDRESS_REGEX.sub("[ADRESSE_MASQUÉE]", scrubbed)
+    scrubbed = CIVILITE_NAME_REGEX.sub("[NOM_MASQUÉ]", scrubbed)
+    scrubbed = PRENOM_NOM_MAJ_REGEX.sub(_scrub_prenom_nom_maj, scrubbed)
     return scrubbed
 
 

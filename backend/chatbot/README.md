@@ -91,7 +91,7 @@ flowchart TB
 | :--- | :--- |
 | `models.py` | `ChatbotConfig` (singleton `django-solo` pour le provider, modèle, clé API, `base_url`, `timeout` 5–25s, `system_prompt`) et `ChatbotConversation` (historique JSON expurgé, flag `has_draft_proposed`, `feedback`). |
 | `adapters.py` | Adaptateurs LLM (`MockAIAdapter`, `OpenAICompatibleAIAdapter`), définition de l'outil `propose_constatation_draft`, formatage SSE Vercel AI SDK, gestion du retry 429 et des timeouts. |
-| `context.py` | Épurateur Zero-PII (`scrub_pii` : e-mails, téléphones, SIRET/SIREN, plaques) et construction du contexte métier anonymisé (`build_safe_user_context`). |
+| `context.py` | Épurateur Zero-PII (`scrub_pii` : e-mails, téléphones, SIRET/SIREN, plaques SIV/FNI et contextuelles, adresses postales, noms/civilités) et construction du contexte métier anonymisé (`build_safe_user_context`). |
 | `retriever.py` | Moteur RAG léger en mémoire (`KnowledgeRetriever`, singleton `@lru_cache`) : normalisation sans accents, stopwords métier, dictionnaire de synonymes juridiques (`SYNONYMS_MAP`) et scoring BM25 simplifié avec bonus sur le titre. |
 | `services.py` | Logique de persistance de conversation, interception/sauvegarde du flux SSE (`persist_sse_stream`), gestion des feedbacks (`apply_conversation_feedback`) et test de connexion LLM (`test_llm_connection`). |
 | `security.py` | Protection Anti-SSRF (`is_safe_external_url`) : bloque schémas non autorisés, identifiants dans l'URL, IP privées/loopback/link-local/métadonnées cloud après résolution DNS (y compris IPv4-mapped, 6to4, Teredo). |

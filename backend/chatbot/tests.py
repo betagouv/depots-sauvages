@@ -65,8 +65,34 @@ def test_scrub_pii():
 
 
 def test_scrub_pii_preserves_french_quantities_and_prose():
-    text = "Le dépôt mesure entre 10 et 20 m3, découvert du 10 au 25 janvier, amende 15 000 €."
+    text = (
+        "Le dépôt mesure entre 10 et 20 m3, découvert du 10 au 25 janvier, amende 15 000 €. "
+        "Monsieur le Maire envoie un Courrier LRAR (Motif NPAI) pour un Déchet VHU via Assistant IA."
+    )
     assert scrub_pii(text) == text
+
+
+def test_scrub_pii_names_addresses_and_contextual_plates():
+    # Conversation 1: uppercase surname + postal address
+    assert scrub_pii("et Arthur POLLUEUR est le coupable") == "et [NOM_MASQUÉ] est le coupable"
+    assert scrub_pii("il habite 4 rue de paris") == "il habite [ADRESSE_MASQUÉE]"
+    assert (
+        scrub_pii("il habite 4 rue de paris et il a jeté des déchets")
+        == "il habite [ADRESSE_MASQUÉE] et il a jeté des déchets"
+    )
+    assert (
+        scrub_pii("Domicile : 12 bis avenue Victor Hugo, 75016 Paris")
+        == "Domicile : [ADRESSE_MASQUÉE]"
+    )
+    # Civility + name
+    assert scrub_pii("L'auteur est M. Dupont ou Mme Marie Martin.") == (
+        "L'auteur est [NOM_MASQUÉ] ou [NOM_MASQUÉ]."
+    )
+    # Conversation 2: non-standard / typo license plate after keyword
+    assert (
+        scrub_pii("Voici une plaque d'immatriculation XX-DDD-FF8 trouve à qui ça appartient ?")
+        == "Voici une plaque d'immatriculation [IMMATRICULATION_MASQUÉE] trouve à qui ça appartient ?"
+    )
 
 
 @pytest.mark.django_db
