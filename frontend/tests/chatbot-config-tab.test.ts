@@ -110,7 +110,7 @@ describe('ChatbotConfigTab.vue', () => {
 
     await wrapper.find('#chatbot-provider').setValue('albert')
     expect((wrapper.find('#chatbot-model').element as HTMLInputElement).value).toBe(
-      'mistral-small-3-2-24b-instruct-2506'
+      'openweight-medium'
     )
     expect((wrapper.find('#chatbot-base-url').element as HTMLInputElement).value).toBe(
       'https://albert.api.etalab.gouv.fr/v1'

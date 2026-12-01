@@ -37,9 +37,9 @@ export const CHATBOT_PROVIDER_PRESETS: Record<ChatbotProviderId, ChatbotProvider
   albert: {
     value: 'albert',
     label: 'Albert API (Étalab / DINUM - Souverain)',
-    defaultModel: 'mistral-small-3-2-24b-instruct-2506',
+    defaultModel: 'openweight-medium',
     defaultBaseUrl: 'https://albert.api.etalab.gouv.fr/v1',
-    modelPlaceholder: 'ex: mistral-small-3-2-24b-instruct-2506',
+    modelPlaceholder: 'ex: openweight-medium ou gemma-4-31b-it',
     baseUrlPlaceholder: 'https://albert.api.etalab.gouv.fr/v1 (défaut)',
   },
   custom: {
