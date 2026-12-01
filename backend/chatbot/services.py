@@ -99,17 +99,14 @@ def sanitize_client_messages_for_storage(raw_messages, existing_messages) -> lis
     existing_by_index = {idx: m for idx, m in enumerate(existing_messages) if isinstance(m, dict)}
     now_iso = timezone.now().isoformat()
     sanitized = []
-
     for idx, msg in enumerate(raw_messages):
         if not isinstance(msg, dict):
             continue
         role = msg.get("role", "user")
         if role not in ("user", "assistant"):
             continue
-
         raw_text = extract_raw_message_text(msg).strip()
         clean_text = scrub_pii(raw_text)
-
         prev = existing_by_index.get(idx, {})
         tool_calls = list(prev.get("tool_calls") or [])
         if not tool_calls and isinstance(msg.get("parts"), list):
@@ -131,10 +128,8 @@ def sanitize_client_messages_for_storage(raw_messages, existing_messages) -> lis
                         "input": scrub_tool_value(part.get("input") or part.get("args") or {}),
                     }
                 )
-
         if not clean_text and not tool_calls:
             continue
-
         entry = {
             "id": msg.get("id") or prev.get("id") or f"msg_{idx}",
             "role": role,
@@ -145,9 +140,7 @@ def sanitize_client_messages_for_storage(raw_messages, existing_messages) -> lis
             entry["tool_calls"] = tool_calls
         if prev.get("feedback"):
             entry["feedback"] = prev["feedback"]
-
         sanitized.append(entry)
-
     return sanitized
 
 
@@ -158,7 +151,6 @@ def resolve_or_create_conversation(user, raw_conv_id, current_path="") -> Chatbo
     """
     conv_uuid = parse_uuid(raw_conv_id)
     safe_path = (current_path or "")[:500]
-
     if conv_uuid:
         existing = ChatbotConversation.objects.filter(id=conv_uuid, user=user).first()
         if existing:
@@ -171,7 +163,6 @@ def resolve_or_create_conversation(user, raw_conv_id, current_path="") -> Chatbo
                 user=user,
                 current_path=safe_path,
             )
-
     return ChatbotConversation.objects.create(
         user=user,
         current_path=safe_path,
@@ -189,7 +180,6 @@ def find_user_conversation(user, raw_conv_id=None):
         if not conv_uuid:
             return None
         return ChatbotConversation.objects.filter(id=conv_uuid, user=user).first()
-
     return ChatbotConversation.objects.filter(user=user).order_by("-updated_at").first()
 
 
@@ -199,16 +189,13 @@ def find_target_message(msgs, message_id=None, message_index=None):
             if isinstance(m, dict) and m.get("id") == message_id:
                 return m
         return None
-
     if isinstance(message_index, int) and 0 <= message_index < len(msgs):
         if isinstance(msgs[message_index], dict):
             return msgs[message_index]
         return None
-
     for m in reversed(msgs):
         if isinstance(m, dict) and m.get("role") == "assistant":
             return m
-
     return None
 
 
@@ -221,12 +208,10 @@ def apply_conversation_feedback(conv, feedback_val: str, message_id=None, messag
     target = find_target_message(msgs, message_id=message_id, message_index=message_index)
     if target is None:
         return None
-
     if feedback_val:
         target["feedback"] = feedback_val
     else:
         target.pop("feedback", None)
-
     all_feedbacks = [m.get("feedback") for m in msgs if isinstance(m, dict) and m.get("feedback")]
     if "down" in all_feedbacks:
         conv.feedback = "down"
@@ -234,7 +219,6 @@ def apply_conversation_feedback(conv, feedback_val: str, message_id=None, messag
         conv.feedback = "up"
     else:
         conv.feedback = ""
-
     conv.messages = msgs
     conv.save(update_fields=["messages", "feedback", "updated_at"])
     return conv
@@ -248,7 +232,6 @@ def persist_sse_stream(raw_stream_gen, conversation):
     assistant_msg_id = f"txt_{uuid.uuid4().hex[:8]}"
     assistant_text_chunks = []
     assistant_tool_calls = []
-
     try:
         for chunk_str in raw_stream_gen:
             if isinstance(chunk_str, str) and chunk_str.startswith("data: "):
@@ -284,7 +267,6 @@ def persist_sse_stream(raw_stream_gen, conversation):
                 }
                 if assistant_tool_calls:
                     assistant_entry["tool_calls"] = assistant_tool_calls
-
                 with transaction.atomic():
                     locked_conv = (
                         ChatbotConversation.objects.select_for_update()
@@ -311,7 +293,6 @@ def test_llm_connection(config, data: dict) -> tuple[dict, int]:
     Returns a (payload_dict, http_status_code) tuple.
     """
     provider = (data.get("provider") or config.provider or "mock").lower()
-
     if provider == "mock":
         return (
             {
@@ -322,7 +303,6 @@ def test_llm_connection(config, data: dict) -> tuple[dict, int]:
             },
             status.HTTP_200_OK,
         )
-
     defaults = PROVIDER_DEFAULTS.get(provider, {})
     raw_base_url = (data.get("base_url") or config.base_url or "").strip()
     can_use_stored_key = (
@@ -338,7 +318,6 @@ def test_llm_connection(config, data: dict) -> tuple[dict, int]:
             },
             status.HTTP_400_BAD_REQUEST,
         )
-
     base_url = raw_base_url or defaults.get("base_url", "")
     if not base_url:
         return (
@@ -348,7 +327,6 @@ def test_llm_connection(config, data: dict) -> tuple[dict, int]:
             },
             status.HTTP_400_BAD_REQUEST,
         )
-
     allow_private_network = bool(getattr(settings, "DEBUG", False))
     if not is_safe_external_url(base_url, allow_private=allow_private_network):
         return (
@@ -361,7 +339,6 @@ def test_llm_connection(config, data: dict) -> tuple[dict, int]:
             },
             status.HTTP_400_BAD_REQUEST,
         )
-
     model = data.get("model") or config.model or defaults.get("model", "gpt-3.5-turbo")
     url = f"{base_url.rstrip('/')}/chat/completions"
     headers = {
@@ -373,11 +350,9 @@ def test_llm_connection(config, data: dict) -> tuple[dict, int]:
         "messages": [{"role": "user", "content": "ping"}],
         "max_tokens": 5,
     }
-
     raw_timeout = data.get("timeout") or config.timeout or 15
     timeout = min(max(int(raw_timeout), 1), min(20, MAX_LLM_TIMEOUT))
     start_time = time.time()
-
     logger.debug(
         "Testing LLM connection provider=%s model=%s url=%s timeout=%ss",
         provider,
@@ -385,7 +360,6 @@ def test_llm_connection(config, data: dict) -> tuple[dict, int]:
         url,
         timeout,
     )
-
     resp = None
     try:
         resp = requests.post(
@@ -396,13 +370,11 @@ def test_llm_connection(config, data: dict) -> tuple[dict, int]:
             allow_redirects=False,
         )
         latency_ms = int((time.time() - start_time) * 1000)
-
         logger.debug(
             "LLM test connection response status=%s latency=%sms",
             getattr(resp, "status_code", None),
             latency_ms,
         )
-
         if resp.status_code == 200:
             sample_reply = ""
             try:
@@ -422,7 +394,6 @@ def test_llm_connection(config, data: dict) -> tuple[dict, int]:
                 },
                 status.HTTP_200_OK,
             )
-
         return (
             {
                 "success": False,

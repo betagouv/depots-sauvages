@@ -62,7 +62,6 @@ class ChatbotChatView(ChatbotAuthMixin, APIView):
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
         messages = data["messages"]
-
         # Guardrail: require a non-empty user message and reject oversized ones before LLM call
         last_user_text = get_last_user_message_text(messages).strip()
         if not last_user_text:
@@ -80,14 +79,12 @@ class ChatbotChatView(ChatbotAuthMixin, APIView):
                 },
                 status=status.HTTP_400_BAD_REQUEST,
             )
-
         raw_client_context = data.get("context") or {}
         current_path = raw_client_context.get("currentPath") or ""
         form_context = raw_client_context.get("formContext")
         raw_conv_id = (
             raw_client_context.get("conversationId") or data.get("conversationId") or data.get("id")
         )
-
         # Resolve and persist initial client messages (Zero-PII scrubbed)
         conversation = None
         try:
@@ -98,13 +95,10 @@ class ChatbotChatView(ChatbotAuthMixin, APIView):
             conversation.save(update_fields=["messages", "current_path", "updated_at"])
         except Exception as e:
             logger.warning("Could not initialize ChatbotConversation: %s", e)
-
         safe_context = build_safe_user_context(
             user=request.user, current_path=current_path, form_context=form_context
         )
-
         adapter = get_ai_adapter()
-
         try:
             raw_stream_gen = adapter.stream_chat(messages=messages, context=safe_context)
             response = StreamingHttpResponse(
@@ -141,14 +135,12 @@ class ChatbotFeedbackView(ChatbotAuthMixin, APIView):
         serializer = self.serializer_class(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
-
         conv = find_user_conversation(request.user, data.get("conversationId"))
         if not conv:
             return Response(
                 {"error": "Conversation introuvable."},
                 status=status.HTTP_404_NOT_FOUND,
             )
-
         updated_conv = apply_conversation_feedback(
             conv,
             feedback_val=data.get("feedback", ""),
@@ -160,13 +152,11 @@ class ChatbotFeedbackView(ChatbotAuthMixin, APIView):
                 {"error": "Message introuvable."},
                 status=status.HTTP_404_NOT_FOUND,
             )
-
         self.track_activity(
             "chatbot_feedback_envoye",
             object_id=str(updated_conv.id),
             feedback=updated_conv.feedback,
         )
-
         return Response(
             {
                 "success": True,

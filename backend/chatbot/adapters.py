@@ -150,9 +150,7 @@ class MockAIAdapter(BaseAIAdapter):
         text_id = f"txt_{uuid.uuid4().hex[:8]}"
         last_user_message = get_last_user_message_text(messages)
         query = last_user_message.lower()
-
         logger.debug("MockAIAdapter stream_chat messages=%d", len(messages or []))
-
         keywords_draft = [
             "gravat",
             "déchet",
@@ -167,10 +165,8 @@ class MockAIAdapter(BaseAIAdapter):
             "signalement",
         ]
         wants_draft = any(kw in query for kw in keywords_draft)
-
         yield sse_event({"type": "start", "messageId": text_id})
         yield sse_event({"type": "text-start", "id": text_id})
-
         if wants_draft:
             intro_text = (
                 "J'ai bien pris note de ces éléments concernant le dépôt sauvage constaté. "
@@ -182,7 +178,6 @@ class MockAIAdapter(BaseAIAdapter):
             )
             yield from stream_text_words(text_id, intro_text)
             yield sse_event({"type": "text-end", "id": text_id})
-
             types_depot = []
             if "gravat" in query:
                 types_depot.append("Gravats")
@@ -194,18 +189,15 @@ class MockAIAdapter(BaseAIAdapter):
                 types_depot.append("Déchets verts")
             if not types_depot:
                 types_depot = ["Encombrants"]
-
             volume_m3 = 2.0
             if "10" in query or "important" in query or "gros" in query:
                 volume_m3 = 6.0
             elif "petit" in query or "sac" in query or "moins" in query:
                 volume_m3 = 0.5
-
             commune_match = re.search(
                 r"(?:à|a|sur|commune de)\s+([A-ZÀ-Ÿ][a-zà-ÿ\-]+)", last_user_message
             )
             commune = commune_match.group(1) if commune_match else ""
-
             tool_call_id = f"call_{uuid.uuid4().hex[:10]}"
             tool_input = {
                 "commune": commune,
@@ -218,7 +210,6 @@ class MockAIAdapter(BaseAIAdapter):
                     f"Signalé via l'assistant contextuel : {last_user_message.strip()}"
                 ),
             }
-
             yield sse_event(
                 {
                     "type": "tool-input-available",
@@ -227,7 +218,6 @@ class MockAIAdapter(BaseAIAdapter):
                     "input": tool_input,
                 }
             )
-
         elif any(kw in query for kw in ("délai", "delai", "procédure", "procedure")):
             text = (
                 "Pour les dépôts sauvages, deux voies de procédure sont mobilisables par le "
@@ -244,7 +234,6 @@ class MockAIAdapter(BaseAIAdapter):
             )
             yield from stream_text_words(text_id, text)
             yield sse_event({"type": "text-end", "id": text_id})
-
         else:
             text = (
                 "Bonjour ! Je suis l'assistant réglementaire de Stop Dépôt Sauvage.\n\n"
@@ -282,7 +271,6 @@ class OpenAICompatibleAIAdapter(BaseAIAdapter):
         """Format the anonymized user/page/dossier context as a passive system message."""
         if not isinstance(context, dict) or not context:
             return None
-
         ctx_desc = []
         if profil := context.get("profil_usager"):
             ctx_desc.append(
@@ -333,10 +321,8 @@ class OpenAICompatibleAIAdapter(BaseAIAdapter):
                 f"#{d.get('id')} ({d.get('etape_metier')})" for d in dossiers[:3]
             )
             ctx_desc.append(f"Historique passif des dossiers : {recap_dossiers}")
-
         if not ctx_desc:
             return None
-
         return {
             "role": "system",
             "content": (
@@ -345,9 +331,7 @@ class OpenAICompatibleAIAdapter(BaseAIAdapter):
             ),
         }
 
-    def build_rag_context_message(
-        self, messages: List[Dict[str, Any]]
-    ) -> Optional[Dict[str, str]]:
+    def build_rag_context_message(self, messages: List[Dict[str, Any]]) -> Optional[Dict[str, str]]:
         """Query the local RAG retriever using the last 2 user turns and format a system message."""
         user_queries = []
         for m in reversed(messages):
@@ -357,20 +341,16 @@ class OpenAICompatibleAIAdapter(BaseAIAdapter):
                     user_queries.append(text)
                 if len(user_queries) >= 2:
                     break
-
         combined_query = " ".join(reversed(user_queries))
         if not combined_query:
             return None
-
         try:
             relevant_docs = get_retriever().search(combined_query, top_k=2)
         except Exception as e:
             logger.warning("Error retrieving knowledge docs: %s", e)
             return None
-
         if not relevant_docs:
             return None
-
         rag_context_blocks = [
             f"### Source : {doc['source']} ({doc['title']})\n{doc['content']}"
             for doc in relevant_docs
@@ -394,7 +374,6 @@ class OpenAICompatibleAIAdapter(BaseAIAdapter):
         which causes HTTP 400 on OpenAI / OpenRouter / Mistral on turn 2+.
         """
         summaries = []
-
         if isinstance(raw_tool_calls := msg.get("tool_calls"), list):
             for tc in raw_tool_calls:
                 if not isinstance(tc, dict):
@@ -407,7 +386,6 @@ class OpenAICompatibleAIAdapter(BaseAIAdapter):
                     args = json.dumps(tc.get("input") or tc.get("args") or {}, ensure_ascii=False)
                 if name:
                     summaries.append(f"{name}({scrub_pii(str(args))[:300]})")
-
         if not summaries and isinstance(parts := msg.get("parts"), list):
             for part in parts:
                 if not isinstance(part, dict):
@@ -418,12 +396,9 @@ class OpenAICompatibleAIAdapter(BaseAIAdapter):
                 name = part.get("toolName") or part.get("name") or ""
                 if not name and part_type not in ("tool-input-available", "tool-call"):
                     name = part_type[len("tool-") :]
-                args = json.dumps(
-                    part.get("input") or part.get("args") or {}, ensure_ascii=False
-                )
+                args = json.dumps(part.get("input") or part.get("args") or {}, ensure_ascii=False)
                 if name:
                     summaries.append(f"{name}({scrub_pii(args)[:300]})")
-
         if not summaries:
             return ""
         return f"[Proposition de brouillon déjà soumise à l'usager : {'; '.join(summaries)}]"
@@ -442,37 +417,29 @@ class OpenAICompatibleAIAdapter(BaseAIAdapter):
             system_messages.append(session_msg)
         if rag_msg := self.build_rag_context_message(messages):
             system_messages.append(rag_msg)
-
         history_messages: List[Dict[str, Any]] = []
         for msg in messages:
             if not isinstance(msg, dict):
                 continue
-
             role = msg.get("role")
             if role not in ("user", "assistant"):
                 # Strictly forbid client-injected system / developer / tool roles
                 continue
-
             max_chars = MAX_USER_MESSAGE_CHARS if role == "user" else MAX_HISTORY_MESSAGE_CHARS
             raw_text = extract_raw_message_text(msg).strip()
             clean_text = scrub_pii(raw_text[:MAX_HISTORY_MESSAGE_CHARS])[:max_chars]
-
             if role == "assistant":
                 tool_note = self.format_tool_calls_note(msg)
                 if tool_note:
                     clean_text = (
                         f"{clean_text}\n{tool_note}".strip() if clean_text else tool_note
                     )[:MAX_HISTORY_MESSAGE_CHARS]
-
             if not clean_text:
                 continue
-
             history_messages.append({"role": role, "content": clean_text})
-
         # Albert / vLLM rejects requests where the final message is from the assistant
         while history_messages and history_messages[-1]["role"] == "assistant":
             history_messages.pop()
-
         # Sliding window applies strictly to history, always preserving all system messages
         history_messages = history_messages[-MAX_HISTORY_MESSAGES:]
         return system_messages + history_messages
@@ -493,7 +460,6 @@ class OpenAICompatibleAIAdapter(BaseAIAdapter):
                 and dossier_actif_ctx.get("est_brouillon") is False
             ):
                 return False
-
         last_q_low = next(
             (
                 str(m.get("content", "")).lower()
@@ -522,7 +488,6 @@ class OpenAICompatibleAIAdapter(BaseAIAdapter):
             k in last_q_low for k in draft_explicit_keywords
         ):
             return False
-
         return True
 
     def close_response(self, resp: Any) -> None:
@@ -576,7 +541,6 @@ class OpenAICompatibleAIAdapter(BaseAIAdapter):
                     timeout=self.timeout,
                     allow_redirects=False,
                 )
-
             if resp.status_code == 429:
                 logger.warning("LLM API still rate-limited (429) after retry on %s", url)
                 record_chatbot_sentry_event(
@@ -596,7 +560,6 @@ class OpenAICompatibleAIAdapter(BaseAIAdapter):
                         ),
                     }
                 )
-
             if 300 <= resp.status_code < 400:
                 logger.warning("Blocked HTTP %s redirect from LLM URL %s", resp.status_code, url)
                 record_chatbot_sentry_event(
@@ -613,7 +576,6 @@ class OpenAICompatibleAIAdapter(BaseAIAdapter):
                         "errorText": "Erreur de communication avec le fournisseur d'IA.",
                     }
                 )
-
             if not resp.ok:
                 logger.error(
                     "LLM API returned error %s on %s: %s",
@@ -623,7 +585,6 @@ class OpenAICompatibleAIAdapter(BaseAIAdapter):
                 )
                 self.close_response(resp)
                 resp.raise_for_status()
-
             return resp, None
         except requests.exceptions.Timeout:
             self.close_response(resp)
@@ -655,10 +616,8 @@ class OpenAICompatibleAIAdapter(BaseAIAdapter):
         """Translate an OpenAI streaming HTTP response into Vercel AI SDK v7 SSE events."""
         yield sse_event({"type": "start", "messageId": text_id})
         yield sse_event({"type": "text-start", "id": text_id})
-
         accumulated_tool_call: Optional[Dict[str, Any]] = None
         accumulated_text_chunks: List[str] = []
-
         try:
             for line in resp.iter_lines():
                 if not line:
@@ -669,14 +628,12 @@ class OpenAICompatibleAIAdapter(BaseAIAdapter):
                 data_str = decoded_line[6:].strip()
                 if data_str == "[DONE]":
                     break
-
                 try:
                     chunk = json.loads(data_str)
                     choices = chunk.get("choices") or []
                     if not choices:
                         continue
                     delta = choices[0].get("delta", {})
-
                     if content_delta := delta.get("content"):
                         # Preventive filtering of residual vLLM / DeepSeek tool-call tags
                         if "</｜DSML｜" in content_delta or "<｜DSML｜" in content_delta:
@@ -685,7 +642,6 @@ class OpenAICompatibleAIAdapter(BaseAIAdapter):
                         yield sse_event(
                             {"type": "text-delta", "id": text_id, "delta": content_delta}
                         )
-
                     if tool_calls := delta.get("tool_calls"):
                         for tc in tool_calls:
                             if accumulated_tool_call is None:
@@ -699,7 +655,6 @@ class OpenAICompatibleAIAdapter(BaseAIAdapter):
                                     accumulated_tool_call["name"] = fn_name
                                 if args_chunk := fn.get("arguments"):
                                     accumulated_tool_call["arguments"] += args_chunk
-
                 except Exception as e:
                     logger.warning("Error decoding LLM chunk: %s", e)
                     continue
@@ -726,7 +681,6 @@ class OpenAICompatibleAIAdapter(BaseAIAdapter):
                 }
             )
             return
-
         if (
             accumulated_tool_call
             and accumulated_tool_call.get("name") == "propose_constatation_draft"
@@ -739,22 +693,18 @@ class OpenAICompatibleAIAdapter(BaseAIAdapter):
             )
             accumulated_text_chunks.append(companion_text)
             yield sse_event({"type": "text-delta", "id": text_id, "delta": companion_text})
-
         yield sse_event({"type": "text-end", "id": text_id})
-
         logger.debug(
             "LLM stream completed model=%s chars=%d tool=%s",
             self.model,
             sum(len(c) for c in accumulated_text_chunks),
             accumulated_tool_call.get("name") if accumulated_tool_call else None,
         )
-
         if accumulated_tool_call and accumulated_tool_call.get("name"):
             try:
                 args = json.loads(accumulated_tool_call["arguments"] or "{}")
             except Exception:
                 args = {}
-
             yield sse_event(
                 {
                     "type": "tool-input-available",
@@ -784,14 +734,12 @@ class OpenAICompatibleAIAdapter(BaseAIAdapter):
                 }
             )
             return
-
         text_id = f"txt_{uuid.uuid4().hex[:8]}"
         url = f"{self.base_url}/chat/completions"
         headers = {
             "Authorization": f"Bearer {self.api_key}",
             "Content-Type": "application/json",
         }
-
         openai_messages = self.prepare_openai_messages(messages, context=context)
         payload: Dict[str, Any] = {
             "model": self.model,
@@ -802,7 +750,6 @@ class OpenAICompatibleAIAdapter(BaseAIAdapter):
         if self.should_allow_draft_tool(openai_messages, context):
             payload["tools"] = [TOOL_PROPOSE_CONSTATATION_DRAFT]
             payload["tool_choice"] = "auto"
-
         logger.debug(
             "LLM request url=%s model=%s timeout=%ss messages=%d tools=%s",
             url,
@@ -811,12 +758,10 @@ class OpenAICompatibleAIAdapter(BaseAIAdapter):
             len(openai_messages),
             "tools" in payload,
         )
-
         resp, error_event = self.open_stream_with_retry(url, headers, payload)
         if error_event is not None:
             yield error_event
             return
-
         try:
             yield from self.iter_sse_events(resp, text_id)
         finally:
@@ -832,7 +777,6 @@ def get_ai_adapter():
         db_config = ChatbotConfig.get_solo()
     except Exception as e:
         logger.warning("Could not load ChatbotConfig from database: %s", e)
-
     provider = (
         (db_config.provider if db_config and db_config.provider else None) or "mock"
     ).lower()
@@ -846,10 +790,8 @@ def get_ai_adapter():
     system_prompt = (
         db_config.system_prompt if db_config and db_config.system_prompt else None
     ) or get_default_system_prompt()
-
     if provider == "mock":
         return MockAIAdapter()
-
     if provider in PROVIDER_DEFAULTS:
         defaults = PROVIDER_DEFAULTS[provider]
         return OpenAICompatibleAIAdapter(
@@ -859,7 +801,6 @@ def get_ai_adapter():
             timeout=timeout,
             system_prompt=system_prompt,
         )
-
     if provider == "custom":
         return OpenAICompatibleAIAdapter(
             api_key=api_key,
@@ -868,6 +809,5 @@ def get_ai_adapter():
             timeout=timeout,
             system_prompt=system_prompt,
         )
-
     logger.warning("Unknown AI provider '%s', falling back to mock.", provider)
     return MockAIAdapter()

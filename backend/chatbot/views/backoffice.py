@@ -69,11 +69,12 @@ class BackofficeChatbotTestConnectionView(ChatbotBackofficeMixin, APIView):
         serializer.is_valid(raise_exception=True)
         config = ChatbotConfig.get_solo()
         payload, http_status = test_llm_connection(config, serializer.validated_data)
-
         provider = serializer.validated_data.get("provider") or config.provider
         model = serializer.validated_data.get("model") or config.model
         success = http_status == status.HTTP_200_OK
-        self.track_activity("chatbot_connexion_testee", provider=provider, model=model, success=success)
+        self.track_activity(
+            "chatbot_connexion_testee", provider=provider, model=model, success=success
+        )
         if not success:
             self.record_sentry(
                 "chatbot_connexion_echouee",
@@ -99,7 +100,6 @@ class BackofficeChatbotConversationListView(ChatbotBackofficeMixin, generics.Lis
     def get_queryset(self):
         qs = self.get_base_queryset()
         params = self.request.query_params
-
         search = (params.get("search") or "").strip()
         if search:
             qs = qs.annotate(messages_text=Cast("messages", output_field=TextField())).filter(
@@ -109,19 +109,16 @@ class BackofficeChatbotConversationListView(ChatbotBackofficeMixin, generics.Lis
                 | Q(current_path__icontains=search)
                 | Q(messages_text__icontains=search)
             )
-
         has_draft = (params.get("has_draft") or "").strip().lower()
         if has_draft == "true":
             qs = qs.filter(has_draft_proposed=True)
         elif has_draft == "false":
             qs = qs.filter(has_draft_proposed=False)
-
         feedback_filter = (params.get("feedback") or "").strip().lower()
         if feedback_filter in ("up", "down"):
             qs = qs.filter(feedback=feedback_filter)
         elif feedback_filter == "none":
             qs = qs.filter(feedback="")
-
         return qs
 
     def list(self, request, *args, **kwargs):
@@ -132,20 +129,16 @@ class BackofficeChatbotConversationListView(ChatbotBackofficeMixin, generics.Lis
             positive_count=Count("id", filter=Q(feedback="up")),
             negative_count=Count("id", filter=Q(feedback="down")),
         )
-
         qs = self.get_queryset()
         filtered_count = qs.count()
-
         try:
             page = max(1, int(request.query_params.get("page", 1)))
         except (ValueError, TypeError):
             page = 1
-
         try:
             page_size = min(100, max(1, int(request.query_params.get("page_size", 20))))
         except (ValueError, TypeError):
             page_size = 20
-
         offset = (page - 1) * page_size
         serializer = self.get_serializer(qs[offset : offset + page_size], many=True)
         return Response(

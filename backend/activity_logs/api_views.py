@@ -101,6 +101,7 @@ class UserActionTrackingView(TrackingAPIViewMixin, APIView):
             data = {}
         data["est_staff"] = user.is_staff
         from backend.teams.models import get_user_team_id
+
         team_id = get_user_team_id(user)
         if team_id is not None:
             data["team_id"] = team_id

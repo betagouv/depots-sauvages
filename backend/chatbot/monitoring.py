@@ -23,7 +23,6 @@ def track_chatbot_activity(
         team_id = get_user_team_id(user)
         if team_id is not None:
             log_data["team_id"] = team_id
-
         action_details = {
             "action": action,
             "actor": anonymize_user_hash(user.id),
@@ -33,7 +32,6 @@ def track_chatbot_activity(
         }
         if object_id is not None:
             action_details["object"] = str(object_id)
-
         IdempotentTrackingHandler().track_action(
             action_details,
             model_alias="activity_log",
@@ -58,13 +56,11 @@ def record_chatbot_sentry_event(
                 scope.set_tag("chatbot.provider", provider)
             if model:
                 scope.set_tag("chatbot.model", model)
-
             scope.add_breadcrumb(
                 category="chatbot",
                 message=f"Chatbot {event_type}: provider={provider or 'N/A'}, model={model or 'N/A'}",
                 level=level,
             )
-
             sentry_data = {
                 "provider": provider,
                 "model": model,
@@ -73,13 +69,11 @@ def record_chatbot_sentry_event(
             for key, value in sentry_data.items():
                 if value is not None and value != "":
                     scope.set_extra(key, value)
-
             status_code = (extra or {}).get("status_code")
             fingerprint = ["chatbot", event_type, str(provider or "N/A")]
             if status_code is not None:
                 fingerprint.append(str(status_code))
             scope.fingerprint = fingerprint
-
             sentry_sdk.capture_message(
                 f"Chatbot event: {event_type} (provider={provider or 'N/A'})",
                 level=level,

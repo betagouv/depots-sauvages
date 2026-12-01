@@ -180,7 +180,6 @@ class KnowledgeRetriever:
         if not self.knowledge_dir.exists():
             logger.warning("Knowledge directory not found: %s", self.knowledge_dir)
             return
-
         for file_path in sorted(self.knowledge_dir.rglob("*")):
             if "raw" in file_path.parts:
                 continue
@@ -188,11 +187,9 @@ class KnowledgeRetriever:
                 continue
             if file_path.name.upper().startswith("README"):
                 continue
-
             # Skip citizen-facing FAQ (not for public administration agents)
             if "vous_n_êtes_pas_une_collectivité" in file_path.stem:
                 continue
-
             try:
                 content = file_path.read_text(encoding="utf-8")
                 # Strip Matomo tracking query params (?mtm_campaign=...) from internal links
@@ -259,7 +256,6 @@ class KnowledgeRetriever:
                     )
             except Exception as e:
                 logger.error("Error reading knowledge file %s: %s", file_path, e)
-
         logger.info("Loaded %d knowledge chunks for chatbot", len(self.documents))
 
     def search(self, query, top_k=3, min_score=0.45):
@@ -270,30 +266,24 @@ class KnowledgeRetriever:
         raw_tokens = self.tokenize(query)
         if not raw_tokens or not self.documents:
             return []
-
         expanded_tokens = list(raw_tokens)
         for t in raw_tokens:
             if t in SYNONYMS_MAP:
                 expanded_tokens.extend(SYNONYMS_MAP[t])
-
         query_tokens = set(expanded_tokens)
-
         scored_docs = []
         for doc in self.documents:
             doc_tokens = doc["tokens"]
             common_tokens = query_tokens.intersection(doc_tokens)
             if not common_tokens:
                 continue
-
             score = len(common_tokens)
             title_intersection = query_tokens.intersection(doc["title_tokens"])
             score += len(title_intersection) * 3.5  # High bonus on title match
-
             # Length normalization
             score = score / (math.log(len(doc_tokens) + 10) + 1.0)
             if score >= min_score:
                 scored_docs.append((score, doc))
-
         scored_docs.sort(key=lambda x: x[0], reverse=True)
         return [doc for _, doc in scored_docs[:top_k]]
 

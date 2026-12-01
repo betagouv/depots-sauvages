@@ -98,7 +98,6 @@ def test_build_safe_user_context_with_procedures():
     suivi.ar_recu = True
     suivi.ar_statut = "non_reclame"
     suivi.save()
-
     ctx = build_safe_user_context(user, current_path=f"/suivi-procedure/{proc.id}")
     assert ctx["is_authenticated"] is True
     assert ctx["profil_usager"] == "utilisateur_avec_procedures"
@@ -120,7 +119,6 @@ def test_build_safe_user_context_team_mode_and_old_active_procedure():
     agent2 = User.objects.create_user(username="agent2", email="agent2@mairie.fr")
     UserProfile.objects.create(user=agent1, team=team)
     UserProfile.objects.create(user=agent2, team=team)
-
     # Create a validated team procedure from agent1, then 6 newer procedures from agent2
     old_team_proc = Constatation.objects.create(
         user=agent1,
@@ -148,7 +146,6 @@ def test_build_safe_user_context_team_mode_and_old_active_procedure():
             types_depot=["Encombrants"],
             is_draft=False,
         )
-
     # agent2 views old_team_proc (outside the 5 most recent dossiers)
     ctx = build_safe_user_context(agent2, current_path=f"/suivi-procedure/{old_team_proc.id}")
     assert ctx["procedures_count"] == 7  # 6 own + 1 team validated; excludes agent1's private draft
@@ -194,25 +191,20 @@ def test_chatbot_chat_mock_endpoint_authenticated(client):
     User = get_user_model()
     user = User.objects.create_user(username="agent_test", email="agent@test.fr")
     client.force_login(user)
-
     url = reverse("chatbot-chat")
     payload = {
         "messages": [{"role": "user", "content": "J'ai un problème de gravats déposés à Rennes"}],
         "context": {"currentPath": "/"},
     }
-
     response = client.post(
         url,
         data=json.dumps(payload),
         content_type="application/json",
     )
-
     assert response.status_code == status.HTTP_200_OK
     assert "text/event-stream" in response["Content-Type"]
-
     chunks = list(response.streaming_content)
     content_str = "".join([c.decode("utf-8") for c in chunks])
-
     assert "text-start" in content_str
     assert "propose_constatation_draft" in content_str
     assert "Gravats" in content_str
@@ -228,7 +220,6 @@ def test_get_ai_adapter_openrouter():
     config.base_url = ""
     config.api_key = "test-openrouter-key"
     config.save()
-
     adapter = get_ai_adapter()
     assert isinstance(adapter, OpenAICompatibleAIAdapter)
     assert adapter.model == "deepseek/deepseek-v4-flash-latest"
@@ -253,7 +244,6 @@ def test_tool_schema_aligned_with_constatation_types():
 def test_knowledge_retriever_search():
     retriever = get_retriever()
     assert len(retriever.documents) > 40
-
     # Test with synonym ("mettre" -> amende / calculateur)
     results = retriever.search("combien mettre amende", top_k=2)
     assert len(results) > 0
@@ -261,7 +251,6 @@ def test_knowledge_retriever_search():
         "amende" in doc["title"].lower() or "calculateur" in doc["content"].lower()
         for doc in results
     )
-
     # Test exclusion of citizen FAQ and README documentation
     all_sources = [d["source"] for d in retriever.documents]
     assert not any("vous_n_êtes_pas_une_collectivité" in src for src in all_sources)
@@ -285,7 +274,6 @@ def test_get_ai_adapter_from_db_config():
     config.api_key = "test-mistral-key"
     config.system_prompt = "Tu es un prompt personnalisé."
     config.save()
-
     adapter = get_ai_adapter()
     assert isinstance(adapter, OpenAICompatibleAIAdapter)
     assert adapter.model == "mistral-large-test"
@@ -298,14 +286,11 @@ def test_backoffice_chatbot_config_api(settings):
     User = get_user_model()
     admin_user = User.objects.create_superuser("admin@example.com", "admin@example.com", "password")
     regular_user = User.objects.create_user("user@example.com", "user@example.com", "password")
-
     client = APIClient()
-
     # Access denied for non-staff user
     client.force_authenticate(user=regular_user)
     res = client.get("/api/chatbot/config/")
     assert res.status_code == 403
-
     # Access allowed for admin
     client.force_authenticate(user=admin_user)
     res = client.get("/api/chatbot/config/")
@@ -313,7 +298,6 @@ def test_backoffice_chatbot_config_api(settings):
     assert "system_prompt" in res.data
     assert "default_system_prompt" in res.data
     assert "api_key" not in res.data  # write_only
-
     # Update chatbot configuration (within 5..25s timeout bounds)
     update_data = {
         "provider": "openrouter",
@@ -329,12 +313,10 @@ def test_backoffice_chatbot_config_api(settings):
     assert res.data["timeout"] == 25
     assert res.data["has_api_key"] is True
     assert "••••" in res.data["api_key_masked"]
-
     config = ChatbotConfig.get_solo()
     assert config.provider == "openrouter"
     assert config.api_key == "sk-or-v1-123456789"
     assert config.system_prompt == "Prompt mis à jour"
-
     # Empty api_key without clear_api_key must preserve existing key
     res = client.put(
         "/api/chatbot/config/", data={"model": "other-model", "api_key": ""}, format="json"
@@ -343,14 +325,12 @@ def test_backoffice_chatbot_config_api(settings):
     config.refresh_from_db()
     assert config.api_key == "sk-or-v1-123456789"
     assert config.model == "other-model"
-
     # clear_api_key=True via PATCH clears stored key
     res = client.patch("/api/chatbot/config/", data={"clear_api_key": True}, format="json")
     assert res.status_code == 200
     assert res.data["has_api_key"] is False
     config.refresh_from_db()
     assert config.api_key == ""
-
     # clear_api_key=True via PUT also clears stored key
     res = client.put("/api/chatbot/config/", data={"api_key": "sk-restored"}, format="json")
     assert res.status_code == 200
@@ -358,13 +338,11 @@ def test_backoffice_chatbot_config_api(settings):
     assert res.status_code == 200
     config.refresh_from_db()
     assert config.api_key == ""
-
     # Timeout validation (5 <= timeout <= 25)
     assert client.put("/api/chatbot/config/", data={"timeout": 4}, format="json").status_code == 400
     assert (
         client.put("/api/chatbot/config/", data={"timeout": 26}, format="json").status_code == 400
     )
-
     # SSRF validation on base_url when DEBUG=False
     settings.DEBUG = False
     res = client.put(
@@ -381,21 +359,17 @@ def test_backoffice_chatbot_test_connection_endpoint(monkeypatch):
     config = ChatbotConfig.get_solo()
     config.api_key = ""
     config.save()
-
     User = get_user_model()
     admin_user = User.objects.create_superuser(
         "admin_test@example.com", "admin_test@example.com", "password"
     )
-
     client = APIClient()
     client.force_authenticate(user=admin_user)
-
     # Test with mock provider
     res = client.post("/api/chatbot/test-connection/", data={"provider": "mock"}, format="json")
     assert res.status_code == 200
     assert res.data["success"] is True
     assert "Mock" in res.data["message"]
-
     # Test without API key for an external provider
     res = client.post(
         "/api/chatbot/test-connection/",
@@ -404,7 +378,6 @@ def test_backoffice_chatbot_test_connection_endpoint(monkeypatch):
     )
     assert res.status_code == 400
     assert "clé d'API" in res.data["error"]
-
     # Invalid payload type returns 400 cleanly instead of 500
     res = client.post(
         "/api/chatbot/test-connection/",
@@ -412,7 +385,6 @@ def test_backoffice_chatbot_test_connection_endpoint(monkeypatch):
         format="json",
     )
     assert res.status_code == 400
-
     # Test with mock successful external HTTP call and verify allow_redirects=False
     captured_kwargs = {}
 
@@ -427,7 +399,6 @@ def test_backoffice_chatbot_test_connection_endpoint(monkeypatch):
         return MockResponse()
 
     monkeypatch.setattr(requests, "post", fake_post)
-
     res = client.post(
         "/api/chatbot/test-connection/",
         data={
@@ -468,10 +439,8 @@ def test_openai_adapter_logs_concise_debug_messages(caplog, monkeypatch):
 
     mock_resp = MockStreamResponse()
     monkeypatch.setattr(requests, "post", lambda *args, **kwargs: mock_resp)
-
     with caplog.at_level(logging.DEBUG, logger="backend.chatbot.adapters"):
         list(adapter.stream_chat(messages=[{"role": "user", "content": "Question de test"}]))
-
     assert mock_resp.closed is True
     assert "test-model" in caplog.text
     assert "secret-sk-should-not-log" not in caplog.text
@@ -483,13 +452,11 @@ def test_retriever_source_slugs_and_normalization():
     """Verify that retriever normalizes accents and maps official slugs."""
     retriever = get_retriever()
     assert len(retriever.documents) > 50
-
     res_accent = retriever.search("Comment rédiger un rapport ?", top_k=2)
     res_no_accent = retriever.search("comment rediger un rapport", top_k=2)
     assert len(res_accent) > 0
     assert len(res_no_accent) > 0
     assert res_accent[0]["title"] == res_no_accent[0]["title"]
-
     res_faq = retriever.search("Peut-on fouiller un dépôt sauvage ?", top_k=1)
     assert len(res_faq) > 0
     assert res_faq[0]["url"] == "/faq/peut-on-fouiller-un-depot-sauvage"
@@ -499,9 +466,7 @@ def test_retriever_source_slugs_and_normalization():
 def test_retriever_filters_off_topic_and_matches_qualification_guides():
     """Verify min_score + domain stopwords block off-topic FAQs and match key guides."""
     retriever = KnowledgeRetriever()
-
     assert retriever.search("Bonjour", top_k=3) == []
-
     for query, expected_keyword in [
         ("Est-ce que je peux verbaliser des mégots ?", "mégots"),
         ("Des photos avec mon smartphone ça suffit ?", "smartphone"),
@@ -538,7 +503,6 @@ def test_adapter_no_companion_duplication_and_no_heuristic_fallback(monkeypatch)
             yield b"data: [DONE]"
 
     monkeypatch.setattr(requests, "post", lambda *args, **kwargs: FakeTextAndToolResp())
-
     adapter = OpenAICompatibleAIAdapter(
         api_key="sk-test",
         model="test-model",
@@ -574,7 +538,6 @@ def test_is_safe_external_url():
     # Valid external URLs
     assert is_safe_external_url("https://openrouter.ai/api/v1") is True
     assert is_safe_external_url("https://api.mistral.ai/v1") is True
-
     # SSRF attempts (private, loopback, CGNAT, IPv4-mapped IPv6, multicast, invalid scheme)
     assert is_safe_external_url("http://127.0.0.1:8000/api") is False
     assert is_safe_external_url("http://localhost:8000/api") is False
@@ -599,7 +562,6 @@ def test_openai_adapter_blocks_ssrf_before_request(monkeypatch, settings):
         raise AssertionError("requests.post should not be called for unsafe URL")
 
     monkeypatch.setattr(requests, "post", fail_if_called)
-
     adapter = OpenAICompatibleAIAdapter(
         api_key="sk-test",
         model="test-model",
@@ -616,7 +578,6 @@ def test_chatbot_conversation_persistence_and_backoffice(client):
     User = get_user_model()
     admin_user = User.objects.create_superuser("admin_conv@test.fr", "admin_conv@test.fr", "pass")
     agent_user = User.objects.create_user(username="agent_conv", email="agent_conv@test.fr")
-
     # Verify sanitize_client_messages_for_storage scrubs BOTH user and assistant messages
     sanitized = sanitize_client_messages_for_storage(
         [
@@ -632,7 +593,6 @@ def test_chatbot_conversation_persistence_and_backoffice(client):
     assert sanitized[1]["role"] == "assistant"
     assert "[EMAIL_MASQUÉ]" in sanitized[1]["content"]
     assert "[IMMATRICULATION_MASQUÉE]" in sanitized[1]["content"]
-
     # 1. Conversation started by public agent with PII
     client.force_login(agent_user)
     conv_id = str(uuid.uuid4())
@@ -655,7 +615,6 @@ def test_chatbot_conversation_persistence_and_backoffice(client):
     )
     assert res.status_code == 200
     list(res.streaming_content)
-
     conv = ChatbotConversation.objects.get(id=conv_id)
     assert conv.user == agent_user
     assert conv.current_path == "/commencer-constatation"
@@ -663,7 +622,6 @@ def test_chatbot_conversation_persistence_and_backoffice(client):
     user_msg = conv.messages[0]["content"]
     assert "06 12 34 56 78" not in user_msg
     assert "[TÉL_MASQUÉ]" in user_msg
-
     # 2. Unknown explicit conversationId must NOT fall back to latest conversation
     unknown_conv_id = str(uuid.uuid4())
     assert find_user_conversation(agent_user, unknown_conv_id) is None
@@ -676,7 +634,6 @@ def test_chatbot_conversation_persistence_and_backoffice(client):
     assert fb_unknown.status_code == 404
     conv.refresh_from_db()
     assert conv.feedback == ""
-
     # 3. Transmit user feedback (up) on valid conversation
     fb_res = client.post(
         "/api/chatbot/feedback/",
@@ -686,7 +643,6 @@ def test_chatbot_conversation_persistence_and_backoffice(client):
     assert fb_res.status_code == 200
     conv.refresh_from_db()
     assert conv.feedback == "up"
-
     # 4. Query via backoffice API (staff required)
     client.force_login(admin_user)
     list_res = client.get("/api/chatbot/conversations/")
@@ -695,7 +651,6 @@ def test_chatbot_conversation_persistence_and_backoffice(client):
     assert list_res.data["stats"]["total_conversations"] >= 1
     assert list_res.data["stats"]["drafts_count"] >= 1
     assert list_res.data["stats"]["positive_count"] >= 1
-
     detail_res = client.get(f"/api/chatbot/conversations/{conv_id}/")
     assert detail_res.status_code == 200
     assert len(detail_res.data["messages"]) >= 2
@@ -730,7 +685,6 @@ def test_openai_adapter_hides_draft_tool_on_finalized_dossier_and_fine_calc(monk
     adapter = OpenAICompatibleAIAdapter(
         api_key="test-key", base_url="https://example.com/v1", model="test-model"
     )
-
     # 1. Finalized dossier (#9292) -> tools must NOT be exposed, exact 0.2 m³ in system prompt
     ctx = {
         "dossier_actif": {
@@ -759,7 +713,6 @@ def test_openai_adapter_hides_draft_tool_on_finalized_dossier_and_fine_calc(monk
     assert "0.2 m³" in all_sys
     assert "Emballages et cartons" in all_sys
     assert "Particulier" in all_sys
-
     # 2. New concrete deposit -> tools MUST be exposed
     list(
         adapter.stream_chat(
@@ -814,7 +767,6 @@ def test_openai_adapter_emits_companion_text_when_draft_tool_has_empty_text(monk
                     text_deltas.append(evt.get("delta", ""))
                 elif evt.get("type") == "tool-input-available":
                     tool_events.append(evt)
-
     assert len(tool_events) == 1
     assert "/demarrer-constatation" in "".join(text_deltas)
 
@@ -823,14 +775,11 @@ def test_openai_adapter_emits_companion_text_when_draft_tool_has_empty_text(monk
 def test_chatbot_disabled_blocks_chat_feedback_and_status(client, django_user_model, settings):
     settings.CHATBOT_ENABLED = False
     settings.CHATBOT_STAFF_ONLY = False
-
     user = django_user_model.objects.create_user(username="agent", password="pwd")
     staff = django_user_model.objects.create_user(username="staff", password="pwd", is_staff=True)
-
     resp = client.get("/api/chatbot/status/")
     assert resp.status_code == 200
     assert resp.json() == {"available": False}
-
     client.force_login(user)
     assert client.get("/api/chatbot/status/").json() == {"available": False}
     assert (
@@ -849,7 +798,6 @@ def test_chatbot_disabled_blocks_chat_feedback_and_status(client, django_user_mo
         ).status_code
         == 403
     )
-
     client.force_login(staff)
     assert client.get("/api/chatbot/status/").json() == {"available": False}
     assert (
@@ -867,14 +815,11 @@ def test_chatbot_disabled_blocks_chat_feedback_and_status(client, django_user_mo
 def test_chatbot_staff_only_restricts_access(client, django_user_model, settings):
     settings.CHATBOT_ENABLED = True
     settings.CHATBOT_STAFF_ONLY = True
-
     user = django_user_model.objects.create_user(username="agent2", password="pwd")
     staff = django_user_model.objects.create_user(username="staff2", password="pwd", is_staff=True)
-
     resp = client.get("/api/chatbot/status/")
     assert resp.status_code == 200
     assert resp.json() == {"available": False}
-
     client.force_login(user)
     assert client.get("/api/chatbot/status/").json() == {"available": False}
     assert (
@@ -893,7 +838,6 @@ def test_chatbot_staff_only_restricts_access(client, django_user_model, settings
         ).status_code
         == 403
     )
-
     client.force_login(staff)
     assert client.get("/api/chatbot/status/").json() == {"available": True}
     chat_resp = client.post(
@@ -917,7 +861,6 @@ def test_chatbot_rejects_oversized_and_malformed_payloads(client, django_user_mo
     settings.CHATBOT_STAFF_ONLY = False
     user = django_user_model.objects.create_user(username="longmsg_user", password="pwd")
     client.force_login(user)
-
     resp = client.post(
         "/api/chatbot/chat/",
         data={"messages": [{"role": "user", "content": "a" * (MAX_USER_MESSAGE_CHARS + 1)}]},
@@ -925,7 +868,6 @@ def test_chatbot_rejects_oversized_and_malformed_payloads(client, django_user_mo
     )
     assert resp.status_code == 400
     assert "trop long" in resp.json()["detail"].lower()
-
     # Non-dict root / invalid messages / invalid feedback must return 400 cleanly (never 500)
     assert (
         client.post(
@@ -990,7 +932,6 @@ def test_openai_adapter_preserves_system_context_rag_and_filters_roles(monkeypat
     adapter = OpenAICompatibleAIAdapter(
         api_key="test-key", base_url="https://example.com/v1", model="test-model"
     )
-
     # 1. Pure 15-message history without context/RAG -> 1 system + 10 history
     long_history = [
         {"role": "user" if i % 2 == 0 else "assistant", "content": f"Message {i}"}
@@ -1005,7 +946,6 @@ def test_openai_adapter_preserves_system_context_rag_and_filters_roles(monkeypat
     assert len(payload["messages"]) == 1 + MAX_HISTORY_MESSAGES
     assert payload["messages"][0]["role"] == "system"
     assert payload["messages"][-1]["content"] == "Message 14"
-
     # 2. Long history + session context + RAG + injected system role + tool_calls + oversized msg
     captured.clear()
     ctx = {"profil_usager": "utilisateur_avec_procedures", "procedures_count": 2}
@@ -1035,19 +975,16 @@ def test_openai_adapter_preserves_system_context_rag_and_filters_roles(monkeypat
     complex_history.append(
         {"role": "user", "content": "Puis-je fouiller des sacs pour trouver une amende ?"}
     )
-
     list(adapter.stream_chat(messages=complex_history, context=ctx))
     sent_msgs = captured[0]["payload"]["messages"]
     system_msgs = [m for m in sent_msgs if m["role"] == "system"]
     history_msgs = [m for m in sent_msgs if m["role"] != "system"]
-
     # Base prompt + session context + RAG must ALL be preserved
     assert len(system_msgs) == 3
     assert any("Contexte de session" in m["content"] for m in system_msgs)
     assert any("DOCUMENTS OFFICIELS" in m["content"] for m in system_msgs)
     assert not any("INJECTED_SYSTEM_PROMPT" in m["content"] for m in sent_msgs)
     assert not any("INJECTED_DEV_PROMPT" in m["content"] for m in sent_msgs)
-
     assert len(history_msgs) == MAX_HISTORY_MESSAGES
     assert all(m["role"] in ("user", "assistant") for m in history_msgs)
     assert all("tool_calls" not in m for m in history_msgs)
@@ -1076,7 +1013,6 @@ def test_openai_adapter_retries_once_on_429_and_returns_friendly_error(monkeypat
 
     monkeypatch.setattr(requests, "post", fake_post)
     monkeypatch.setattr(time_mod, "sleep", lambda s: sleeps.append(s))
-
     adapter = OpenAICompatibleAIAdapter(
         api_key="test-key", base_url="https://example.com/v1", model="test-model"
     )
@@ -1123,14 +1059,11 @@ def test_purge_chatbot_conversations_command():
     user = User.objects.create_user(username="purge_user", email="purge@test.fr")
     old_conv = ChatbotConversation.objects.create(user=user, current_path="/old")
     recent_conv = ChatbotConversation.objects.create(user=user, current_path="/recent")
-
     old_date = timezone.now() - timedelta(days=200)
     ChatbotConversation.objects.filter(pk=old_conv.pk).update(updated_at=old_date)
-
     call_command("purge_chatbot_conversations", "--days=180")
     assert not ChatbotConversation.objects.filter(pk=old_conv.pk).exists()
     assert ChatbotConversation.objects.filter(pk=recent_conv.pk).exists()
-
     with pytest.raises(CommandError):
         call_command("purge_chatbot_conversations", "--days=0")
     with pytest.raises(CommandError):
@@ -1145,7 +1078,6 @@ def test_llm_connection_does_not_leak_stored_api_key(monkeypatch):
     config.api_key = "super-secret-mistral-key"
     config.model = "mistral-large-latest"
     config.save()
-
     called = {"count": 0}
 
     def fake_post(*args, **kwargs):
@@ -1153,7 +1085,6 @@ def test_llm_connection_does_not_leak_stored_api_key(monkeypatch):
         raise AssertionError("requests.post should not be called when api_key fallback is blocked")
 
     monkeypatch.setattr(requests, "post", fake_post)
-
     # Different base_url -> must NOT reuse config.api_key
     payload, code = check_llm_connection(
         config,
@@ -1162,7 +1093,6 @@ def test_llm_connection_does_not_leak_stored_api_key(monkeypatch):
     assert code == status.HTTP_400_BAD_REQUEST
     assert payload["success"] is False
     assert called["count"] == 0
-
     # Different provider -> must NOT reuse config.api_key
     payload, code = check_llm_connection(
         config,
@@ -1190,13 +1120,11 @@ def test_v7_tool_part_format_supported_in_storage_and_adapter_history():
             }
         ],
     }
-
     sanitized = sanitize_client_messages_for_storage([v7_msg], [])
     assert len(sanitized) == 1
     assert sanitized[0]["tool_calls"][0]["toolName"] == "propose_constatation_draft"
     assert sanitized[0]["tool_calls"][0]["toolCallId"] == "call_v7_1"
     assert "[EMAIL_MASQUÉ]" in sanitized[0]["tool_calls"][0]["input"]["precisionsDepot"]
-
     note = OpenAICompatibleAIAdapter.format_tool_calls_note(v7_msg)
     assert "propose_constatation_draft" in note
     assert "[EMAIL_MASQUÉ]" in note
@@ -1210,7 +1138,6 @@ def test_sse_start_message_id_persisted_and_feedback_404_on_unknown_id(
     settings.CHATBOT_STAFF_ONLY = False
     user = django_user_model.objects.create_user(username="fb_user", password="pwd")
     conv = ChatbotConversation.objects.create(user=user, current_path="/")
-
     mock_adapter = MockAIAdapter()
     raw_events = list(
         persist_sse_stream(
@@ -1227,12 +1154,9 @@ def test_sse_start_message_id_persisted_and_feedback_404_on_unknown_id(
     assert len(start_events) == 1
     emitted_msg_id = start_events[0]["messageId"]
     assert emitted_msg_id
-
     conv.refresh_from_db()
     assert conv.messages[-1]["id"] == emitted_msg_id
-
     client.force_login(user)
-
     # Unknown messageId must return 404 (no silent fallback)
     resp_404 = client.post(
         "/api/chatbot/feedback/",
@@ -1244,7 +1168,6 @@ def test_sse_start_message_id_persisted_and_feedback_404_on_unknown_id(
         content_type="application/json",
     )
     assert resp_404.status_code == status.HTTP_404_NOT_FOUND
-
     # Valid messageId succeeds
     resp_200 = client.post(
         "/api/chatbot/feedback/",
@@ -1267,7 +1190,6 @@ def test_is_safe_external_url_blocks_metadata_even_with_allow_private(monkeypatc
         is_safe_external_url("http://169.254.169.254/latest/meta-data/", allow_private=True)
         is False
     )
-
     # Hostname resolving to cloud metadata IP blocked even with allow_private=True
     monkeypatch.setattr(
         socket,
@@ -1280,14 +1202,14 @@ def test_is_safe_external_url_blocks_metadata_even_with_allow_private(monkeypatc
 @pytest.mark.django_db(databases=["default", "stats_db"])
 def test_backoffice_chatbot_config_tracks_activity_and_sentry(monkeypatch):
     from unittest.mock import MagicMock
-
     from backend.activity_logs.models import ActivityLog
 
     User = get_user_model()
-    admin_user = User.objects.create_superuser("admin_track@example.com", "admin_track@example.com", "pwd")
+    admin_user = User.objects.create_superuser(
+        "admin_track@example.com", "admin_track@example.com", "pwd"
+    )
     sentry_mock = MagicMock()
     monkeypatch.setattr("backend.chatbot.views.mixins.record_chatbot_sentry_event", sentry_mock)
-
     client = APIClient()
     client.force_authenticate(user=admin_user)
     res = client.put(
@@ -1296,14 +1218,12 @@ def test_backoffice_chatbot_config_tracks_activity_and_sentry(monkeypatch):
         format="json",
     )
     assert res.status_code == 200
-
     log = ActivityLog.objects.using("stats_db").filter(action="chatbot_config_modifiee").first()
     assert log is not None
     assert log.target == "admin"
     assert log.data["provider"] == "mistral"
     assert log.data["model"] == "mistral-small-latest"
     assert log.data["est_staff"] is True
-
     sentry_mock.assert_called_once_with(
         event_type="chatbot_config_modifiee",
         provider="mistral",
@@ -1320,7 +1240,9 @@ def test_backoffice_conversation_delete_and_public_feedback_track_activity(setti
     settings.CHATBOT_ENABLED = True
     settings.CHATBOT_STAFF_ONLY = False
     User = get_user_model()
-    admin_user = User.objects.create_superuser("admin_del@example.com", "admin_del@example.com", "pwd")
+    admin_user = User.objects.create_superuser(
+        "admin_del@example.com", "admin_del@example.com", "pwd"
+    )
     user = User.objects.create_user("user_fb_track@example.com", "user_fb_track@example.com", "pwd")
     conv = ChatbotConversation.objects.create(
         user=user,
@@ -1330,7 +1252,6 @@ def test_backoffice_conversation_delete_and_public_feedback_track_activity(setti
             {"id": "msg_1", "role": "assistant", "content": "Bonjour !"},
         ],
     )
-
     client = APIClient()
     client.force_authenticate(user=user)
     res_fb = client.post(
@@ -1344,7 +1265,6 @@ def test_backoffice_conversation_delete_and_public_feedback_track_activity(setti
     assert fb_log.target == "chatbot"
     assert fb_log.object == str(conv.id)
     assert fb_log.data["feedback"] == "up"
-
     client.force_authenticate(user=admin_user)
     res_del = client.delete(f"/api/chatbot/conversations/{conv.id}/")
     assert res_del.status_code == 204
@@ -1360,9 +1280,7 @@ def test_backoffice_conversation_delete_and_public_feedback_track_activity(setti
 
 def test_record_chatbot_sentry_event_sets_tags_and_fingerprint(monkeypatch):
     from unittest.mock import MagicMock
-
     import sentry_sdk
-
     from backend.chatbot.monitoring import record_chatbot_sentry_event
 
     scope_mock = MagicMock()
@@ -1370,10 +1288,8 @@ def test_record_chatbot_sentry_event_sets_tags_and_fingerprint(monkeypatch):
     cm_mock.__enter__.return_value = scope_mock
     cm_mock.__exit__.return_value = None
     capture_mock = MagicMock()
-
     monkeypatch.setattr(sentry_sdk, "isolation_scope", lambda: cm_mock)
     monkeypatch.setattr(sentry_sdk, "capture_message", capture_mock)
-
     record_chatbot_sentry_event(
         event_type="chatbot_llm_rate_limited",
         provider="mistral",
@@ -1381,7 +1297,6 @@ def test_record_chatbot_sentry_event_sets_tags_and_fingerprint(monkeypatch):
         level="warning",
         extra={"status_code": 429},
     )
-
     scope_mock.set_tag.assert_any_call("chatbot.event", "chatbot_llm_rate_limited")
     scope_mock.set_tag.assert_any_call("chatbot.provider", "mistral")
     scope_mock.set_tag.assert_any_call("chatbot.model", "mistral-small-latest")

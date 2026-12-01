@@ -149,12 +149,10 @@ class ChatbotConfigSerializer(serializers.ModelSerializer):
     def update(self, instance, validated_data):
         clear_api_key = validated_data.pop("clear_api_key", False)
         raw_api_key = validated_data.pop("api_key", None)
-
         if clear_api_key:
             validated_data["api_key"] = ""
         elif isinstance(raw_api_key, str) and raw_api_key.strip():
             validated_data["api_key"] = raw_api_key.strip()
-
         return super().update(instance, validated_data)
 
 

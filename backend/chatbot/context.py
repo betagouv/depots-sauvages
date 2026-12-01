@@ -24,7 +24,6 @@ def scrub_pii(text):
     """
     if not text or not isinstance(text, str):
         return ""
-
     scrubbed = EMAIL_REGEX.sub("[EMAIL_MASQUÉ]", text)
     scrubbed = PHONE_REGEX.sub("[TÉL_MASQUÉ]", scrubbed)
     scrubbed = SIRET_SIREN_REGEX.sub("[SIRET/SIREN_MASQUÉ]", scrubbed)
@@ -39,42 +38,33 @@ def resolve_etape_metier(suivi, procedure):
     """
     if procedure.is_draft:
         return "Brouillon à finaliser"
-
     if not procedure.auteur_identifie:
         if suivi and suivi.dossier_archive:
             return "Clôturé (Auteur non identifié)"
         if suivi and suivi.identification_reussie is False:
             return "Identification infructueuse (prêt pour clôture)"
         return "Recherche de l'auteur présumé"
-
     if not suivi:
         return "Pièces de procédure à signer"
-
     # Check document signature status
     if not (suivi.preuves_fournies and suivi.constatation_signee and suivi.lettre_signe):
         return "Documents à signer (Rapport et/ou Lettre d'information)"
-
     if not suivi.lettre_envoyee:
         return "Lettre d'information prête à être envoyée (LRAR)"
-
     if not (suivi.ar_recu and (suivi.ar_statut == "npai" or suivi.ar_presentation_date)):
         return "En attente de retour de l'accusé de réception (AR)"
-
     if suivi.ar_statut == "npai":
         if suivi.decision_poursuite == "abandon":
             return "Abandon validé (Auteur introuvable NPAI)"
         return "Courrier retourné NPAI - Recherche d'adresse nécessaire"
-
     if suivi.decision_poursuite == "sanction":
         if suivi.dossier_archive:
             return "Dossier clôturé (Sanction)"
         if suivi.notification_sanction_envoyee and suivi.titre_recette_emis:
             return "Amende notifiée et titre émis (en attente recouvrement Trésor public)"
         return "Action de sanction en cours (Arrêté et Titre à finaliser)"
-
     if suivi.decision_poursuite == "abandon":
         return "Dossier en cours d'abandon de poursuites"
-
     return "Période du contradictoire ou décision de poursuite à prendre"
 
 
@@ -118,7 +108,6 @@ def sanitize_form_context(form_context):
     """Whitelist, validate, and PII-scrub active constatation form fields."""
     if not isinstance(form_context, dict) or not form_context:
         return None
-
     safe_form_data = {}
     if commune := form_context.get("commune"):
         safe_form_data["commune"] = clean_single_line(commune, max_len=120)
@@ -141,7 +130,6 @@ def sanitize_form_context(form_context):
         safe_form_data["auteurIdentifie"] = form_context["auteurIdentifie"]
     if precisions := form_context.get("precisionsDepot"):
         safe_form_data["precisionsDepot"] = clean_single_line(precisions, max_len=500)
-
     return safe_form_data
 
 
@@ -158,20 +146,16 @@ def build_safe_user_context(user, current_path="", form_context=None):
             "procedures_count": 0,
             "dossiers": [],
         }
-
     procedures_qs = get_user_constatations_queryset(user).select_related("suivi_procedure")
     procedures_count = procedures_qs.count()
-
     # Detect the ID of an active procedure from the route
     # e.g., /suivi-procedure/14, /constatation/14, or /constatation-fin/14
     active_id_match = re.search(
         r"/(?:suivi-procedure|constatation(?:-fin)?)/(\d+)", current_path or ""
     )
     active_procedure_id = int(active_id_match.group(1)) if active_id_match else None
-
     recent_procedures = list(procedures_qs.order_by("-id")[:5])
     dossiers_summary = [summarize_procedure(proc) for proc in recent_procedures]
-
     dossier_actif_summary = None
     if active_procedure_id:
         dossier_actif_summary = next(
@@ -181,13 +165,11 @@ def build_safe_user_context(user, current_path="", form_context=None):
             active_proc = procedures_qs.filter(id=active_procedure_id).first()
             if active_proc is not None:
                 dossier_actif_summary = summarize_procedure(active_proc)
-
     profil_usager = (
         "primo_utilisateur_sans_procedure"
         if procedures_count == 0
         else "utilisateur_avec_procedures"
     )
-
     return {
         "is_authenticated": True,
         "profil_usager": profil_usager,

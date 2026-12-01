@@ -41,7 +41,6 @@ def is_safe_external_url(url: str, allow_private: bool = False) -> bool:
     """
     if not isinstance(url, str) or not url.strip():
         return False
-
     try:
         parsed = urlparse(url.strip())
         allowed_schemes = ("http", "https") if allow_private else ("https",)
@@ -49,25 +48,20 @@ def is_safe_external_url(url: str, allow_private: bool = False) -> bool:
             return False
         if parsed.username or parsed.password:
             return False
-
         hostname = parsed.hostname
         if not hostname:
             return False
-
         check_fn = is_metadata_or_link_local if allow_private else is_unsafe_ip
-
         # Validate direct IP address
         try:
             return not check_fn(ipaddress.ip_address(hostname))
         except ValueError:
             pass
-
         # DNS resolution check to prevent SSRF (still blocks link-local/metadata when allow_private)
         for item in socket.getaddrinfo(hostname, None):
             resolved_ip = ipaddress.ip_address(item[4][0])
             if check_fn(resolved_ip):
                 return False
-
         return True
     except Exception:
         return False

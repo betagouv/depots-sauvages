@@ -102,9 +102,7 @@ if PROCONNECT_ENABLED:
 
 
 # Auth Configuration
-LOGIN_REQUIRED = env.bool(
-    "LOGIN_REQUIRED", default=env.bool("VITE_LOGIN_REQUIRED", default=False)
-)
+LOGIN_REQUIRED = env.bool("LOGIN_REQUIRED", default=env.bool("VITE_LOGIN_REQUIRED", default=False))
 
 # Admin configuration
 ENABLE_ADMIN = env.bool("ENABLE_ADMIN", default=True)
