@@ -33,7 +33,9 @@ def _is_metadata_or_link_local(ip) -> bool:
 
 def is_safe_external_url(url: str, allow_private: bool = False) -> bool:
     """
-    Vérifie qu'une URL est sécurisée et ne cible pas le réseau local ou les IP privées (SSRF).
+    Verify that a URL is safe and does not target the local network or private IPs (SSRF).
+    When allow_private is True, private/loopback addresses are allowed but link-local and
+    cloud metadata addresses (e.g. 169.254.169.254) remain blocked, including after DNS resolution.
     """
     if not isinstance(url, str) or not url.strip():
         return False
@@ -58,13 +60,10 @@ def is_safe_external_url(url: str, allow_private: bool = False) -> bool:
         except ValueError:
             pass
 
-        if allow_private:
-            return True
-
-        # DNS resolution check to prevent private / loopback IP SSRF
+        # DNS resolution check to prevent SSRF (still blocks link-local/metadata when allow_private)
         for item in socket.getaddrinfo(hostname, None):
             resolved_ip = ipaddress.ip_address(item[4][0])
-            if _is_unsafe_ip(resolved_ip):
+            if check_fn(resolved_ip):
                 return False
 
         return True

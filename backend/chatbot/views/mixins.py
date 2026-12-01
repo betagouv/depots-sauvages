@@ -6,8 +6,8 @@ from backend.chatbot.permissions import CanAccessChatbot
 
 class ChatbotAuthMixin:
     """
-    Mixin commun pour les endpoints chatbot réservés aux utilisateurs connectés
-    et autorisés (CHATBOT_ENABLED / CHATBOT_STAFF_ONLY).
+    Shared mixin for chatbot endpoints reserved for authenticated and authorized users
+    (CHATBOT_ENABLED / CHATBOT_STAFF_ONLY).
     """
 
     authentication_classes = [SessionAuthentication]
@@ -16,7 +16,7 @@ class ChatbotAuthMixin:
 
 class ChatbotBackofficeMixin:
     """
-    Mixin commun pour les endpoints backoffice du chatbot (staff uniquement).
+    Shared mixin for chatbot backoffice endpoints (staff only).
     """
 
     permission_classes = [IsAdminUser]

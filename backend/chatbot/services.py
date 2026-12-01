@@ -89,8 +89,8 @@ def _scrub_tool_value(value):
 
 def sanitize_client_messages_for_storage(raw_messages, existing_messages) -> list:
     """
-    Transforme et nettoie les messages transmis par le client en appliquant scrub_pii
-    sur tous les messages persistés, tout en préservant les horodatages et feedbacks existants.
+    Transform and sanitize client-submitted messages by applying scrub_pii
+    to all persisted messages while preserving existing timestamps and feedback.
     """
     existing_by_index = {idx: m for idx, m in enumerate(existing_messages) if isinstance(m, dict)}
     now_iso = timezone.now().isoformat()
@@ -110,17 +110,23 @@ def sanitize_client_messages_for_storage(raw_messages, existing_messages) -> lis
         tool_calls = list(prev.get("tool_calls") or [])
         if not tool_calls and isinstance(msg.get("parts"), list):
             for part in msg.get("parts", []):
-                if isinstance(part, dict) and part.get("type") in (
-                    "tool-input-available",
-                    "tool-call",
-                ):
-                    tool_calls.append(
-                        {
-                            "toolCallId": part.get("toolCallId") or part.get("id") or "",
-                            "toolName": part.get("toolName") or part.get("name") or "",
-                            "input": _scrub_tool_value(part.get("input") or part.get("args") or {}),
-                        }
-                    )
+                if not isinstance(part, dict):
+                    continue
+                part_type = part.get("type") or ""
+                if not isinstance(part_type, str) or not part_type.startswith("tool-"):
+                    continue
+                tool_name = part.get("toolName") or part.get("name") or ""
+                if not tool_name and part_type not in ("tool-input-available", "tool-call"):
+                    tool_name = part_type[len("tool-") :]
+                if not tool_name:
+                    continue
+                tool_calls.append(
+                    {
+                        "toolCallId": part.get("toolCallId") or part.get("id") or "",
+                        "toolName": tool_name,
+                        "input": _scrub_tool_value(part.get("input") or part.get("args") or {}),
+                    }
+                )
 
         if not clean_text and not tool_calls:
             continue
@@ -166,9 +172,9 @@ def resolve_or_create_conversation(user, raw_conv_id, current_path="") -> Chatbo
 
 def find_user_conversation(user, raw_conv_id=None):
     """
-    Retourne la conversation demandée pour l'utilisateur.
-    Si un identifiant explicite est fourni mais invalide ou introuvable pour cet utilisateur,
-    retourne None (sans retomber sur la dernière conversation).
+    Return the requested conversation for the user.
+    If an explicit ID is provided but invalid or not found for this user,
+    return None (without falling back to the latest conversation).
     """
     if raw_conv_id is not None and str(raw_conv_id).strip() != "":
         conv_uuid = parse_uuid(raw_conv_id)
@@ -184,10 +190,12 @@ def _find_target_message(msgs, message_id=None, message_index=None):
         for m in msgs:
             if isinstance(m, dict) and m.get("id") == message_id:
                 return m
+        return None
 
     if isinstance(message_index, int) and 0 <= message_index < len(msgs):
         if isinstance(msgs[message_index], dict):
             return msgs[message_index]
+        return None
 
     for m in reversed(msgs):
         if isinstance(m, dict) and m.get("role") == "assistant":
@@ -199,11 +207,13 @@ def _find_target_message(msgs, message_id=None, message_index=None):
 def apply_conversation_feedback(conv, feedback_val: str, message_id=None, message_index=None):
     msgs = list(conv.messages or [])
     target = _find_target_message(msgs, message_id=message_id, message_index=message_index)
-    if target is not None:
-        if feedback_val:
-            target["feedback"] = feedback_val
-        else:
-            target.pop("feedback", None)
+    if target is None:
+        return None
+
+    if feedback_val:
+        target["feedback"] = feedback_val
+    else:
+        target.pop("feedback", None)
 
     all_feedbacks = [m.get("feedback") for m in msgs if isinstance(m, dict) and m.get("feedback")]
     if "down" in all_feedbacks:
@@ -220,8 +230,8 @@ def apply_conversation_feedback(conv, feedback_val: str, message_id=None, messag
 
 def persist_sse_stream(raw_stream_gen, conversation):
     """
-    Enveloppe un générateur SSE pour persister la réponse de l'assistant (expurgée Zero-PII)
-    et ses tool calls à la fin du stream sans bloquer l'envoi temps réel.
+    Wrap an SSE generator to persist the assistant reply (Zero-PII scrubbed)
+    and its tool calls at the end of the stream without blocking real-time delivery.
     """
     assistant_msg_id = f"txt_{uuid.uuid4().hex[:8]}"
     assistant_text_chunks = []
@@ -233,7 +243,9 @@ def persist_sse_stream(raw_stream_gen, conversation):
                 try:
                     payload_obj = json.loads(chunk_str[6:].strip())
                     ev_type = payload_obj.get("type")
-                    if ev_type == "text-start" and payload_obj.get("id"):
+                    if ev_type == "start" and payload_obj.get("messageId"):
+                        assistant_msg_id = payload_obj["messageId"]
+                    elif ev_type == "text-start" and payload_obj.get("id"):
                         assistant_msg_id = payload_obj["id"]
                     elif ev_type == "text-delta":
                         assistant_text_chunks.append(payload_obj.get("delta", ""))
@@ -285,8 +297,8 @@ def persist_sse_stream(raw_stream_gen, conversation):
 
 def test_llm_connection(config, data: dict) -> tuple[dict, int]:
     """
-    Teste la connectivité et les identifiants d'un fournisseur LLM.
-    Retourne un tuple (payload_dict, http_status_code).
+    Test connectivity and credentials for an LLM provider.
+    Returns a (payload_dict, http_status_code) tuple.
     """
     provider = (data.get("provider") or config.provider or "mock").lower()
 
@@ -301,7 +313,13 @@ def test_llm_connection(config, data: dict) -> tuple[dict, int]:
             status.HTTP_200_OK,
         )
 
-    api_key = data.get("api_key") or config.api_key or ""
+    defaults = PROVIDER_DEFAULTS.get(provider, {})
+    raw_base_url = (data.get("base_url") or config.base_url or "").strip()
+    can_use_stored_key = (
+        provider == (config.provider or "").lower()
+        and raw_base_url == (config.base_url or "").strip()
+    )
+    api_key = data.get("api_key") or (config.api_key if can_use_stored_key else "") or ""
     if not api_key:
         return (
             {
@@ -311,8 +329,7 @@ def test_llm_connection(config, data: dict) -> tuple[dict, int]:
             status.HTTP_400_BAD_REQUEST,
         )
 
-    defaults = PROVIDER_DEFAULTS.get(provider, {})
-    base_url = (data.get("base_url") or config.base_url or defaults.get("base_url", "")).strip()
+    base_url = raw_base_url or defaults.get("base_url", "")
     if not base_url:
         return (
             {

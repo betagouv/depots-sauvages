@@ -19,6 +19,7 @@ from backend.chatbot.adapters import (
     MAX_HISTORY_MESSAGE_CHARS,
     MAX_HISTORY_MESSAGES,
     TOOL_PROPOSE_CONSTATATION_DRAFT,
+    MockAIAdapter,
     OpenAICompatibleAIAdapter,
     get_ai_adapter,
 )
@@ -29,7 +30,9 @@ from backend.chatbot.security import is_safe_external_url
 from backend.chatbot.services import (
     MAX_USER_MESSAGE_CHARS,
     find_user_conversation,
+    persist_sse_stream,
     sanitize_client_messages_for_storage,
+    test_llm_connection as check_llm_connection,
 )
 from backend.chatbot.views import ChatbotChatView
 from backend.constatations.models import Constatation
@@ -1132,3 +1135,143 @@ def test_purge_chatbot_conversations_command():
         call_command("purge_chatbot_conversations", "--days=0")
     with pytest.raises(CommandError):
         call_command("purge_chatbot_conversations", "--days=-5")
+
+
+@pytest.mark.django_db
+def test_llm_connection_does_not_leak_stored_api_key(monkeypatch):
+    config = ChatbotConfig.get_solo()
+    config.provider = "mistral"
+    config.base_url = ""
+    config.api_key = "super-secret-mistral-key"
+    config.model = "mistral-large-latest"
+    config.save()
+
+    called = {"count": 0}
+
+    def fake_post(*args, **kwargs):
+        called["count"] += 1
+        raise AssertionError("requests.post should not be called when api_key fallback is blocked")
+
+    monkeypatch.setattr(requests, "post", fake_post)
+
+    # Different base_url -> must NOT reuse config.api_key
+    payload, code = check_llm_connection(
+        config,
+        {"provider": "mistral", "base_url": "https://attacker.example.com/v1"},
+    )
+    assert code == status.HTTP_400_BAD_REQUEST
+    assert payload["success"] is False
+    assert called["count"] == 0
+
+    # Different provider -> must NOT reuse config.api_key
+    payload, code = check_llm_connection(
+        config,
+        {"provider": "openrouter", "base_url": ""},
+    )
+    assert code == status.HTTP_400_BAD_REQUEST
+    assert payload["success"] is False
+    assert called["count"] == 0
+
+
+def test_v7_tool_part_format_supported_in_storage_and_adapter_history():
+    v7_msg = {
+        "id": "msg_asst_1",
+        "role": "assistant",
+        "parts": [
+            {
+                "type": "tool-propose_constatation_draft",
+                "toolCallId": "call_v7_1",
+                "input": {
+                    "commune": "Lyon",
+                    "volumeM3": 4.5,
+                    "typesDepot": ["Gravats"],
+                    "precisionsDepot": "Contact jean@test.fr",
+                },
+            }
+        ],
+    }
+
+    sanitized = sanitize_client_messages_for_storage([v7_msg], [])
+    assert len(sanitized) == 1
+    assert sanitized[0]["tool_calls"][0]["toolName"] == "propose_constatation_draft"
+    assert sanitized[0]["tool_calls"][0]["toolCallId"] == "call_v7_1"
+    assert "[EMAIL_MASQUÉ]" in sanitized[0]["tool_calls"][0]["input"]["precisionsDepot"]
+
+    note = OpenAICompatibleAIAdapter._format_tool_calls_note(v7_msg)
+    assert "propose_constatation_draft" in note
+    assert "[EMAIL_MASQUÉ]" in note
+
+
+@pytest.mark.django_db
+def test_sse_start_message_id_persisted_and_feedback_404_on_unknown_id(
+    client, django_user_model, settings
+):
+    settings.CHATBOT_ENABLED = True
+    settings.CHATBOT_STAFF_ONLY = False
+    user = django_user_model.objects.create_user(username="fb_user", password="pwd")
+    conv = ChatbotConversation.objects.create(user=user, current_path="/")
+
+    mock_adapter = MockAIAdapter()
+    raw_events = list(
+        persist_sse_stream(
+            mock_adapter.stream_chat(messages=[{"role": "user", "content": "Bonjour"}]),
+            conv,
+        )
+    )
+    parsed_events = [
+        json.loads(e[6:])
+        for e in raw_events
+        if isinstance(e, str) and e.startswith("data: ") and e.strip() != "data: [DONE]"
+    ]
+    start_events = [ev for ev in parsed_events if ev.get("type") == "start"]
+    assert len(start_events) == 1
+    emitted_msg_id = start_events[0]["messageId"]
+    assert emitted_msg_id
+
+    conv.refresh_from_db()
+    assert conv.messages[-1]["id"] == emitted_msg_id
+
+    client.force_login(user)
+
+    # Unknown messageId must return 404 (no silent fallback)
+    resp_404 = client.post(
+        "/api/chatbot/feedback/",
+        data={
+            "conversationId": str(conv.id),
+            "messageId": "unknown_msg_id",
+            "feedback": "up",
+        },
+        content_type="application/json",
+    )
+    assert resp_404.status_code == status.HTTP_404_NOT_FOUND
+
+    # Valid messageId succeeds
+    resp_200 = client.post(
+        "/api/chatbot/feedback/",
+        data={
+            "conversationId": str(conv.id),
+            "messageId": emitted_msg_id,
+            "feedback": "up",
+        },
+        content_type="application/json",
+    )
+    assert resp_200.status_code == status.HTTP_200_OK
+    assert resp_200.json()["feedback"] == "up"
+
+
+def test_is_safe_external_url_blocks_metadata_even_with_allow_private(monkeypatch):
+    import socket
+
+    # Direct cloud metadata IP blocked even with allow_private=True
+    assert (
+        is_safe_external_url("http://169.254.169.254/latest/meta-data/", allow_private=True)
+        is False
+    )
+
+    # Hostname resolving to cloud metadata IP blocked even with allow_private=True
+    monkeypatch.setattr(
+        socket,
+        "getaddrinfo",
+        lambda host, port: [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("169.254.169.254", 0))],
+    )
+    assert is_safe_external_url("http://metadata.internal/v1", allow_private=True) is False

@@ -62,8 +62,8 @@ class BackofficeChatbotTestConnectionView(ChatbotBackofficeMixin, APIView):
 
 class BackofficeChatbotConversationListView(ChatbotBackofficeMixin, generics.ListAPIView):
     """
-    Liste paginée et filtrable des conversations du chatbot pour le suivi backoffice.
-    Accessible aux membres de l'équipe (IsAdminUser).
+    Paginated and filterable list of chatbot conversations for backoffice monitoring.
+    Restricted to staff members (IsAdminUser).
     """
 
     serializer_class = ChatbotConversationListSerializer
@@ -139,7 +139,7 @@ class BackofficeChatbotConversationDetailView(
     ChatbotBackofficeMixin, generics.RetrieveDestroyAPIView
 ):
     """
-    Consultation détaillée ou suppression d'une conversation du chatbot dans le backoffice.
+    Detailed view or deletion of a chatbot conversation in the backoffice.
     """
 
     queryset = ChatbotConversation.objects.select_related("user").all()

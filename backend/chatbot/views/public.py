@@ -32,8 +32,8 @@ logger = logging.getLogger(__name__)
 
 class ChatbotStatusView(APIView):
     """
-    Indique au frontend si le chatbot est disponible pour l'utilisateur courant.
-    Ne divulgue pas l'état interne de CHATBOT_STAFF_ONLY.
+    Indicate to the frontend whether the chatbot is available for the current user.
+    Does not expose the internal state of CHATBOT_STAFF_ONLY.
     """
 
     authentication_classes = [SessionAuthentication]
@@ -63,7 +63,7 @@ class ChatbotChatView(ChatbotAuthMixin, APIView):
         data = serializer.validated_data
         messages = data["messages"]
 
-        # Guardrail: require a non-empty user message and reject oversized ones before calling the LLM
+        # Guardrail: require a non-empty user message and reject oversized ones before LLM call
         last_user_text = get_last_user_message_text(messages).strip()
         if not last_user_text:
             return Response(
@@ -126,8 +126,8 @@ class ChatbotChatView(ChatbotAuthMixin, APIView):
 
 class ChatbotFeedbackView(ChatbotAuthMixin, APIView):
     """
-    Permet à l'utilisateur connecté d'enregistrer une appréciation (up / down)
-    sur un message de l'assistant dans sa conversation active.
+    Allow an authenticated user to submit feedback (up / down)
+    on an assistant message in their active conversation.
     """
 
     serializer_class = ChatbotFeedbackRequestSerializer
@@ -144,14 +144,23 @@ class ChatbotFeedbackView(ChatbotAuthMixin, APIView):
                 status=status.HTTP_404_NOT_FOUND,
             )
 
-        apply_conversation_feedback(
+        updated_conv = apply_conversation_feedback(
             conv,
             feedback_val=data.get("feedback", ""),
             message_id=data.get("messageId"),
             message_index=data.get("messageIndex"),
         )
+        if updated_conv is None:
+            return Response(
+                {"error": "Message introuvable."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
 
         return Response(
-            {"success": True, "conversationId": str(conv.id), "feedback": conv.feedback},
+            {
+                "success": True,
+                "conversationId": str(updated_conv.id),
+                "feedback": updated_conv.feedback,
+            },
             status=status.HTTP_200_OK,
         )

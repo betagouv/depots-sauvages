@@ -4,8 +4,8 @@ from rest_framework.permissions import BasePermission
 
 def is_chatbot_available_for_user(user) -> bool:
     """
-    Vérifie si le chatbot est accessible pour l'utilisateur donné selon les settings
-    CHATBOT_ENABLED et CHATBOT_STAFF_ONLY.
+    Check whether the chatbot is accessible to the given user based on
+    CHATBOT_ENABLED and CHATBOT_STAFF_ONLY settings.
     """
     if not getattr(settings, "CHATBOT_ENABLED", False):
         return False
@@ -16,8 +16,8 @@ def is_chatbot_available_for_user(user) -> bool:
 
 class CanAccessChatbot(BasePermission):
     """
-    Permission DRF vérifiant que le chatbot est activé (CHATBOT_ENABLED) et,
-    si CHATBOT_STAFF_ONLY est actif, réservé aux utilisateurs staff.
+    DRF permission checking that the chatbot is enabled (CHATBOT_ENABLED) and,
+    when CHATBOT_STAFF_ONLY is active, restricted to staff users.
     """
 
     message = "Le chatbot n'est pas disponible."

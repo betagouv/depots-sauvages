@@ -60,14 +60,6 @@ CONSTATATION_NATURE_TERRAIN_CHOICES = [
     "Je ne sais pas",
 ]
 
-CONSTATATION_VOLUME_DEPOT_CHOICES = [
-    "Moins de 1m3",
-    "Entre 1 et 3m3",
-    "Entre 3 et 10m3",
-    "Entre 10 et 100m3",
-    "Plus de 100m3",
-]
-
 TOOL_PROPOSE_CONSTATATION_DRAFT = {
     "type": "function",
     "function": {
@@ -90,11 +82,6 @@ TOOL_PROPOSE_CONSTATATION_DRAFT = {
                     "description": (
                         "Précision sur le lieu du dépôt (rue, chemin, lieu-dit, coordonnées)"
                     ),
-                },
-                "volumeDepot": {
-                    "type": "string",
-                    "enum": CONSTATATION_VOLUME_DEPOT_CHOICES,
-                    "description": "Fourchette de volume estimée du dépôt",
                 },
                 "volumeM3": {
                     "type": "number",
@@ -178,6 +165,7 @@ class MockAIAdapter(BaseAIAdapter):
         ]
         wants_draft = any(kw in query for kw in keywords_draft)
 
+        yield sse_event({"type": "start", "messageId": text_id})
         yield sse_event({"type": "text-start", "id": text_id})
 
         if wants_draft:
@@ -204,13 +192,10 @@ class MockAIAdapter(BaseAIAdapter):
             if not types_depot:
                 types_depot = ["Encombrants"]
 
-            volume = "Entre 1 et 3m3"
             volume_m3 = 2.0
             if "10" in query or "important" in query or "gros" in query:
-                volume = "Entre 3 et 10m3"
                 volume_m3 = 6.0
             elif "petit" in query or "sac" in query or "moins" in query:
-                volume = "Moins de 1m3"
                 volume_m3 = 0.5
 
             commune_match = re.search(
@@ -222,7 +207,6 @@ class MockAIAdapter(BaseAIAdapter):
             tool_input = {
                 "commune": commune,
                 "localisationDepot": "Chemin rural / abords de voirie",
-                "volumeDepot": volume,
                 "volumeM3": volume_m3,
                 "typesDepot": types_depot,
                 "natureTerrain": ["Terrain public"],
@@ -331,8 +315,6 @@ class OpenAICompatibleAIAdapter(BaseAIAdapter):
                 form_fields.append(f"Commune : {commune}")
             if volume_m3 := form_context.get("volumeM3"):
                 form_fields.append(f"Volume : {volume_m3} m³")
-            elif volume_depot := form_context.get("volumeDepot"):
-                form_fields.append(f"Volume : {volume_depot}")
             if types := form_context.get("typesDepot"):
                 form_fields.append(f"Déchets : {', '.join(types)}")
             if terrain := form_context.get("natureTerrain"):
@@ -423,16 +405,19 @@ class OpenAICompatibleAIAdapter(BaseAIAdapter):
 
         if not summaries and isinstance(parts := msg.get("parts"), list):
             for part in parts:
-                if isinstance(part, dict) and part.get("type") in (
-                    "tool-input-available",
-                    "tool-call",
-                ):
-                    name = part.get("toolName") or part.get("name") or ""
-                    args = json.dumps(
-                        part.get("input") or part.get("args") or {}, ensure_ascii=False
-                    )
-                    if name:
-                        summaries.append(f"{name}({scrub_pii(args)[:300]})")
+                if not isinstance(part, dict):
+                    continue
+                part_type = part.get("type") or ""
+                if not isinstance(part_type, str) or not part_type.startswith("tool-"):
+                    continue
+                name = part.get("toolName") or part.get("name") or ""
+                if not name and part_type not in ("tool-input-available", "tool-call"):
+                    name = part_type[len("tool-") :]
+                args = json.dumps(
+                    part.get("input") or part.get("args") or {}, ensure_ascii=False
+                )
+                if name:
+                    summaries.append(f"{name}({scrub_pii(args)[:300]})")
 
         if not summaries:
             return ""
@@ -628,6 +613,7 @@ class OpenAICompatibleAIAdapter(BaseAIAdapter):
             )
 
     def _iter_sse_events(self, resp: Any, text_id: str):
+        yield sse_event({"type": "start", "messageId": text_id})
         yield sse_event({"type": "text-start", "id": text_id})
 
         accumulated_tool_call: Optional[Dict[str, Any]] = None
@@ -682,7 +668,9 @@ class OpenAICompatibleAIAdapter(BaseAIAdapter):
             yield sse_event(
                 {
                     "type": "error",
-                    "errorText": "Le service d'intelligence artificielle a mis trop de temps à répondre.",
+                    "errorText": (
+                        "Le service d'intelligence artificielle a mis trop de temps à répondre."
+                    ),
                 }
             )
             return
@@ -691,7 +679,10 @@ class OpenAICompatibleAIAdapter(BaseAIAdapter):
             yield sse_event(
                 {
                     "type": "error",
-                    "errorText": "La connexion avec le service d'intelligence artificielle a été interrompue.",
+                    "errorText": (
+                        "La connexion avec le service d'intelligence artificielle "
+                        "a été interrompue."
+                    ),
                 }
             )
             return

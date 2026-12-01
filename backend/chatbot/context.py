@@ -129,8 +129,6 @@ def _sanitize_form_context(form_context):
                 safe_form_data["volumeM3"] = vol
         except (ValueError, TypeError):
             pass
-    elif volume_depot := form_context.get("volumeDepot"):
-        safe_form_data["volumeDepot"] = _clean_single_line(volume_depot, max_len=80)
     if isinstance(types := form_context.get("typesDepot"), list):
         safe_form_data["typesDepot"] = [_clean_single_line(t, max_len=80) for t in types[:20] if t]
     if isinstance(terrain := form_context.get("natureTerrain"), list):
