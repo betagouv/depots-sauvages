@@ -190,7 +190,8 @@ function hasFilledVolumeM3(val: unknown): boolean {
  */
 export function applyMappedDraftToConstatation(
   formData: Constatation,
-  mapped: MappedChatbotDraft
+  mapped: MappedChatbotDraft,
+  options?: { forceVolume?: boolean }
 ): void {
   if (mapped.commune && !formData.commune) {
     formData.commune = mapped.commune
@@ -201,7 +202,7 @@ export function applyMappedDraftToConstatation(
   }
 
   const existingVolume = hasFilledVolumeM3(formData.volumeM3)
-  if (typeof mapped.volumeM3 === 'number' && !existingVolume) {
+  if (typeof mapped.volumeM3 === 'number' && (!existingVolume || options?.forceVolume)) {
     formData.volumeM3 = mapped.volumeM3
     formData.volumeDepot = '' as any
   }
@@ -294,6 +295,12 @@ export function useChatbotDraft() {
           ...draftVolumeOverrides.value,
           [volumeModalDraftToolCallId.value]: val,
         }
+        if (appliedDraftsMap.value[volumeModalDraftToolCallId.value]) {
+          appliedDraftsMap.value = {
+            ...appliedDraftsMap.value,
+            [volumeModalDraftToolCallId.value]: false,
+          }
+        }
       }
       if (volumeModalDraftTarget.value) {
         volumeModalDraftTarget.value.volumeM3 = val
@@ -329,7 +336,12 @@ export function useChatbotDraft() {
         constatationStore.markPendingChatbotDraft()
       }
 
-      applyMappedDraftToConstatation(constatationStore.formData, mapped)
+      const hasVolumeOverride = Boolean(
+        toolCallId && typeof draftVolumeOverrides.value[toolCallId] === 'number'
+      )
+      applyMappedDraftToConstatation(constatationStore.formData, mapped, {
+        forceVolume: hasVolumeOverride,
+      })
 
       if (toolCallId) {
         appliedDraftsMap.value = {
