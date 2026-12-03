@@ -361,7 +361,14 @@ class OpenAICompatibleAIAdapter(BaseAIAdapter):
         if not relevant_docs:
             return None
         rag_context_blocks = [
-            f"### Source : {doc['source']} ({doc['title']})\n{doc['content']}"
+            (
+                f"### Fiche interne (sans URL publique — ne pas créer de lien) : "
+                f"{doc['title']}\n{doc['content']}"
+                if str(doc.get("source", "")).startswith(
+                    ("Guide (", "Modèle (", "custom/", "modeles/")
+                )
+                else f"### Source : {doc['source']} ({doc['title']})\n{doc['content']}"
+            )
             for doc in relevant_docs
         ]
         return {

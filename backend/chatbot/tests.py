@@ -1478,6 +1478,8 @@ def test_build_rag_context_short_followup_retrieves_commissionnement_link():
     rag_msg = adapter.build_rag_context_message(messages)
     assert rag_msg is not None
     assert "f5eea0b3-8bdc-49f6-a9a0-151b34207c74" in rag_msg["content"]
+    assert "guide_suivi_procedure_et_modeles" not in rag_msg["content"]
+    assert "sans URL publique" in rag_msg["content"]
 
 
 def test_retriever_finds_penal_vs_administratif_doc():
