@@ -260,13 +260,18 @@
       title="Conversation Chatbot"
       size="lg"
       :actions="detailModalActions"
-      @close="selectedConversation = null"
+      @close="closeDetail"
     >
       <div v-if="selectedConversation">
-        <p class="fr-text--xs fr-text-mention--grey fr-mb-2w">
-          Utilisateur : <strong>{{ selectedConversation.user_email }}</strong> | Page :
-          <code>{{ selectedConversation.current_path || '/' }}</code> | Créée le :
-          {{ formatDate(selectedConversation.created) }}
+        <p class="fr-text--xs fr-text-mention--grey fr-mb-2w conv-modal-meta">
+          <span>
+            Utilisateur : <strong>{{ selectedConversation.user_email }}</strong> | Page :
+            <code>{{ selectedConversation.current_path || '/' }}</code> | Créée le :
+            {{ formatDate(selectedConversation.created) }}
+          </span>
+          <span class="conv-modal-id" :title="`Identifiant de conversation : ${selectedConversation.id}`">
+            ID : <code>{{ selectedConversation.id }}</code>
+          </span>
         </p>
 
         <div class="conversation-modal-body fr-p-2w">
@@ -383,7 +388,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { DsfrModal, DsfrPagination } from '@gouvminint/vue-dsfr'
 import ConfirmModal from '@/components/shared/ConfirmModal.vue'
 import {
@@ -397,6 +403,9 @@ import {
 import { extractApiErrorMessage } from '@/utils/apiErrors'
 import { formatDate, formatTime } from '@/utils/date'
 import { renderSafeMarkdown } from '@/utils/markdown'
+
+const route = useRoute()
+const router = useRouter()
 
 const isLoading = ref(true)
 const errorMessage = ref('')
@@ -439,13 +448,31 @@ const pages = computed(() =>
   }))
 )
 
+const routeConversationId = computed(() => {
+  const id = route?.params?.conversationId
+  return typeof id === 'string' && id.trim() ? id.trim() : null
+})
+
+const syncConversationUrl = (id: string | null) => {
+  if (!router) return
+  const targetPath = id
+    ? `/chatbot-conversations/${encodeURIComponent(id)}`
+    : '/chatbot-conversations'
+  if (route?.path === targetPath) return
+  router.push({ path: targetPath, query: route?.query })
+}
+
+const closeDetail = () => {
+  latestDetailId++
+  selectedConversation.value = null
+  syncConversationUrl(null)
+}
+
 const detailModalActions = computed(() => [
   {
     label: 'Fermer',
     secondary: true,
-    onClick: () => {
-      selectedConversation.value = null
-    },
+    onClick: closeDetail,
   },
 ])
 
@@ -523,7 +550,10 @@ const changePage = (newPage: number) => {
   }
 }
 
-const openDetail = async (id: string) => {
+const openDetail = async (id: string, options: { syncUrl?: boolean } = {}) => {
+  if (options.syncUrl !== false) {
+    syncConversationUrl(id)
+  }
   const detailReqId = ++latestDetailId
   errorMessage.value = ''
   annotationSuccessMessage.value = ''
@@ -543,6 +573,21 @@ const openDetail = async (id: string) => {
     )
   }
 }
+
+watch(
+  routeConversationId,
+  (id) => {
+    if (id) {
+      if (selectedConversation.value?.id !== id) {
+        openDetail(id, { syncUrl: false })
+      }
+    } else if (selectedConversation.value) {
+      latestDetailId++
+      selectedConversation.value = null
+    }
+  },
+  { immediate: true }
+)
 
 const saveAnnotation = async () => {
   if (!selectedConversation.value || isSavingAnnotation.value) return
@@ -566,7 +611,7 @@ const saveAnnotation = async () => {
         modified: updated.modified,
       }
     }
-    selectedConversation.value = null
+    closeDetail()
   } catch (err: unknown) {
     console.error('Error saving conversation annotation:', err)
     annotationErrorMessage.value = extractApiErrorMessage(
@@ -592,7 +637,7 @@ const executeDelete = async () => {
     await deleteChatbotConversation(id)
     conversationToDelete.value = null
     if (selectedConversation.value?.id === id) {
-      selectedConversation.value = null
+      closeDetail()
     }
     await fetchConversations()
   } catch (err: unknown) {
@@ -690,6 +735,19 @@ onMounted(() => {
   max-width: 320px;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.conv-modal-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.conv-modal-id {
+  opacity: 0.8;
   white-space: nowrap;
 }
 

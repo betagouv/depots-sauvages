@@ -1,7 +1,24 @@
 import { mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { createMemoryHistory, createRouter } from 'vue-router'
 import ChatbotConversationsTab from '../components/backoffice/ChatbotConversationsTab.vue'
 import * as api from '../services/api'
+
+const createTestRouter = async (initialPath = '/chatbot-conversations') => {
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      {
+        path: '/chatbot-conversations/:conversationId?',
+        name: 'ChatbotConversationsBackoffice',
+        component: ChatbotConversationsTab,
+      },
+    ],
+  })
+  await router.push(initialPath)
+  await router.isReady()
+  return router
+}
 
 vi.mock('../services/api', () => ({
   getChatbotConversations: vi.fn(),
@@ -284,6 +301,86 @@ describe('ChatbotConversationsTab.vue', () => {
       })
       expect(wrapper.find('.dsfr-modal-stub').exists()).toBe(false)
       expect(wrapper.text()).toContain('Traitée')
+    })
+  })
+
+  it('synchronise l’URL avec l’ID de conversation et affiche l’ID dans la modale', async () => {
+    vi.mocked(api.getChatbotConversations).mockResolvedValue({
+      count: 1,
+      page: 1,
+      page_size: 20,
+      stats: {
+        total_conversations: 1,
+        drafts_count: 0,
+        positive_count: 1,
+        negative_count: 0,
+      },
+      results: [baseSummary],
+    })
+    vi.mocked(api.getChatbotConversationDetail).mockResolvedValue({
+      ...baseSummary,
+      admin_annotation: '',
+      messages: [],
+    })
+
+    const router = await createTestRouter('/chatbot-conversations')
+    const wrapper = mount(ChatbotConversationsTab, {
+      global: { plugins: [router], stubs: globalStubs },
+    })
+
+    await vi.waitFor(() => {
+      expect(wrapper.text()).toContain('agent@test.fr')
+    })
+
+    await wrapper.find('.hover-row').trigger('click')
+
+    await vi.waitFor(() => {
+      expect(wrapper.find('.dsfr-modal-stub').exists()).toBe(true)
+      expect(router.currentRoute.value.path).toBe('/chatbot-conversations/test-conv-1')
+    })
+
+    const modalId = wrapper.find('.conv-modal-id')
+    expect(modalId.exists()).toBe(true)
+    expect(modalId.text()).toContain('test-conv-1')
+
+    const closeBtn = wrapper.findAll('.dsfr-modal-stub button').find((b) => b.text().trim() === 'Fermer')
+    expect(closeBtn).toBeDefined()
+    await closeBtn!.trigger('click')
+
+    await vi.waitFor(() => {
+      expect(wrapper.find('.dsfr-modal-stub').exists()).toBe(false)
+      expect(router.currentRoute.value.path).toBe('/chatbot-conversations')
+    })
+  })
+
+  it('ouvre automatiquement la modale si l’URL contient un ID de conversation', async () => {
+    vi.mocked(api.getChatbotConversations).mockResolvedValue({
+      count: 1,
+      page: 1,
+      page_size: 20,
+      stats: {
+        total_conversations: 1,
+        drafts_count: 0,
+        positive_count: 1,
+        negative_count: 0,
+      },
+      results: [baseSummary],
+    })
+    vi.mocked(api.getChatbotConversationDetail).mockResolvedValue({
+      ...baseSummary,
+      admin_annotation: '',
+      messages: [],
+    })
+
+    const router = await createTestRouter('/chatbot-conversations/test-conv-1')
+    const wrapper = mount(ChatbotConversationsTab, {
+      global: { plugins: [router], stubs: globalStubs },
+    })
+
+    await vi.waitFor(() => {
+      expect(api.getChatbotConversationDetail).toHaveBeenCalledWith('test-conv-1')
+      expect(wrapper.find('.dsfr-modal-stub').exists()).toBe(true)
+      expect(wrapper.find('.conv-modal-id').text()).toContain('test-conv-1')
     })
   })
 })
