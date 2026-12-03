@@ -417,7 +417,7 @@ class OpenAICompatibleAIAdapter(BaseAIAdapter):
                     summaries.append(f"{name}({scrub_pii(args)[:300]})")
         if not summaries:
             return ""
-        return f"[Proposition de brouillon déjà soumise à l'usager : {'; '.join(summaries)}]"
+        return "(Un brouillon de constatation a déjà été proposé à l'usager lors de cet échange.)"
 
     def prepare_openai_messages(
         self,

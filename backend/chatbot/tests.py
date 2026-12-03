@@ -1015,7 +1015,8 @@ def test_openai_adapter_preserves_system_context_rag_and_filters_roles(monkeypat
     assert all(m["role"] in ("user", "assistant") for m in history_msgs)
     assert all("tool_calls" not in m for m in history_msgs)
     assert all(len(m["content"]) <= MAX_HISTORY_MESSAGE_CHARS for m in history_msgs)
-    assert any("propose_constatation_draft" in m["content"] for m in history_msgs)
+    assert any("brouillon de constatation" in m["content"] for m in history_msgs)
+    assert not any("propose_constatation_draft" in m["content"] for m in history_msgs)
 
 
 def test_openai_adapter_retries_once_on_429_and_returns_friendly_error(monkeypatch):
@@ -1152,8 +1153,9 @@ def test_v7_tool_part_format_supported_in_storage_and_adapter_history():
     assert sanitized[0]["tool_calls"][0]["toolCallId"] == "call_v7_1"
     assert "[EMAIL_MASQUÉ]" in sanitized[0]["tool_calls"][0]["input"]["precisionsDepot"]
     note = OpenAICompatibleAIAdapter.format_tool_calls_note(v7_msg)
-    assert "propose_constatation_draft" in note
-    assert "[EMAIL_MASQUÉ]" in note
+    assert "brouillon de constatation" in note
+    assert "propose_constatation_draft" not in note
+    assert "jean@test.fr" not in note
 
 
 @pytest.mark.django_db
