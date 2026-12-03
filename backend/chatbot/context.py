@@ -37,6 +37,20 @@ ADDRESS_REGEX = re.compile(
     r"(?:\s*,?\s*\d{5}(?:\s+[A-Za-zÀ-ÖØ-öø-ÿ'’-]+){1,3})?",
     re.IGNORECASE,
 )
+# Unnumbered named French streets (e.g. "rue des Lilas", "avenue Victor Hugo")
+UNNUMBERED_STREET_REGEX = re.compile(
+    r"\b(?i:rue|avenue|boulevard|impasse|all[ée]e|chemin|route|square|faubourg|lotissement|sentier)\b"
+    r"(?:\s+(?i:de\s+la|de\s+l['’]|du|des|de|d['’]|le|la|les|l['’]|aux|au))?"
+    r"\s+[A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ'’-]+"
+    r"(?:\s+[A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ'’-]+){0,2}"
+)
+# Contextual mixed-case person names (e.g. "l'auteur est Jean Dupont", "accusant Victor Grange")
+CONTEXTUAL_PERSON_NAME_REGEX = re.compile(
+    r"(\b(?i:l['’]auteur\s+est|auteur\s*:|contrevenant\s*(?:est|:)|responsable\s*(?:est|:)|"
+    r"nomm[ée]e?|appel[ée]e?|s['’]appelle|accusant|nom\s*:)\s+)"
+    r"([A-ZÀ-ÖØ-Þ][a-zà-öø-ÿ]+(?:-[A-ZÀ-ÖØ-Þ][a-zà-öø-ÿ]+)?\s+"
+    r"[A-ZÀ-ÖØ-Þ][a-zà-öø-ÿ]+(?:-[A-ZÀ-ÖØ-Þ][a-zà-öø-ÿ]+)?)\b"
+)
 # Nominative person names with civility (e.g. "M. Dupont", "Mme Marie Martin")
 CIVILITE_NAME_REGEX = re.compile(
     r"\b(?:M\.|Mr\.?|Mme\.?|Mlle\.?|Monsieur|Madame|Mademoiselle)\s+"
@@ -206,7 +220,9 @@ def scrub_pii(text):
     scrubbed = CONTEXTUAL_IMMATRICULATION_REGEX.sub(r"\1[IMMATRICULATION_MASQUÉE]", scrubbed)
     scrubbed = IMMATRICULATION_REGEX.sub("[IMMATRICULATION_MASQUÉE]", scrubbed)
     scrubbed = ADDRESS_REGEX.sub("[ADRESSE_MASQUÉE]", scrubbed)
+    scrubbed = UNNUMBERED_STREET_REGEX.sub("[ADRESSE_MASQUÉE]", scrubbed)
     scrubbed = CIVILITE_NAME_REGEX.sub("[NOM_MASQUÉ]", scrubbed)
+    scrubbed = CONTEXTUAL_PERSON_NAME_REGEX.sub(r"\1[NOM_MASQUÉ]", scrubbed)
     scrubbed = PRENOM_NOM_MAJ_REGEX.sub(_scrub_prenom_nom_maj, scrubbed)
     return scrubbed
 

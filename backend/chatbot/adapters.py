@@ -332,20 +332,29 @@ class OpenAICompatibleAIAdapter(BaseAIAdapter):
         }
 
     def build_rag_context_message(self, messages: List[Dict[str, Any]]) -> Optional[Dict[str, str]]:
-        """Query the local RAG retriever using the last 2 user turns and format a system message."""
+        """Query the local RAG retriever using the last 2 user turns (and last assistant turn on short follow-ups)."""
         user_queries = []
+        last_assistant_text = ""
         for m in reversed(messages):
-            if isinstance(m, dict) and m.get("role") == "user":
+            if not isinstance(m, dict):
+                continue
+            role = m.get("role")
+            if role == "user":
                 text = extract_raw_message_text(m).strip()
                 if text:
                     user_queries.append(text)
                 if len(user_queries) >= 2:
                     break
-        combined_query = " ".join(reversed(user_queries))
+            elif role == "assistant" and not last_assistant_text and len(user_queries) == 1:
+                last_assistant_text = extract_raw_message_text(m).strip()[:300]
+        query_parts = list(reversed(user_queries))
+        if user_queries and last_assistant_text and len(user_queries[0].split()) <= 6:
+            query_parts.insert(-1, last_assistant_text)
+        combined_query = " ".join(query_parts)
         if not combined_query:
             return None
         try:
-            relevant_docs = get_retriever().search(combined_query, top_k=2)
+            relevant_docs = get_retriever().search(combined_query, top_k=3)
         except Exception as e:
             logger.warning("Error retrieving knowledge docs: %s", e)
             return None

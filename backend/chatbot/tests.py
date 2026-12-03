@@ -1433,3 +1433,60 @@ def test_backoffice_conversation_annotation_filters():
     assert {r["id"] for r in res_to_review.data["results"]} == {str(c1.id)}
     res_search = client.get("/api/chatbot/conversations/?search=gravats")
     assert {r["id"] for r in res_search.data["results"]} == {str(c1.id)}
+
+
+def test_scrub_pii_contextual_mixed_case_names_and_unnumbered_streets():
+    text = (
+        "Dépôt constaté rue des Lilas à Nîmes, l'auteur est Jean Dupont, "
+        "plaque AB-123-CD. Courrier accusant Victor Grange."
+    )
+    scrubbed = scrub_pii(text)
+    assert "Jean Dupont" not in scrubbed
+    assert "Victor Grange" not in scrubbed
+    assert "rue des Lilas" not in scrubbed
+    assert "AB-123-CD" not in scrubbed
+    assert "[ADRESSE_MASQUÉE]" in scrubbed
+    assert "[NOM_MASQUÉ]" in scrubbed
+    assert "[IMMATRICULATION_MASQUÉE]" in scrubbed
+    # Ensure no false positives on generic legal/administrative terms
+    safe_text = "La procédure par voie administrative sur un chemin communal est recommandée."
+    assert scrub_pii(safe_text) == safe_text
+
+
+def test_build_rag_context_short_followup_retrieves_commissionnement_link():
+    from backend.chatbot.adapters import OpenAICompatibleAIAdapter
+
+    adapter = OpenAICompatibleAIAdapter(
+        api_key="test-key", base_url="https://api.example.com/v1", model="test-model"
+    )
+    messages = [
+        {"role": "user", "content": "Puis-je obtenir un modèle d'arrêté?"},
+        {
+            "role": "assistant",
+            "content": "Voici le modèle d'arrêté de sanction administrative.",
+        },
+        {"role": "user", "content": "Est-ce que tout agent peut agir?"},
+        {
+            "role": "assistant",
+            "content": (
+                "Non, seuls les agents habilités peuvent agir. "
+                "Un modèle d'arrêté de commissionnement est disponible sur Stop Dépôt Sauvage."
+            ),
+        },
+        {"role": "user", "content": "puis-je l'avoir?"},
+    ]
+    rag_msg = adapter.build_rag_context_message(messages)
+    assert rag_msg is not None
+    assert "f5eea0b3-8bdc-49f6-a9a0-151b34207c74" in rag_msg["content"]
+
+
+def test_retriever_finds_penal_vs_administratif_doc():
+    from backend.chatbot.retriever import get_retriever
+
+    docs = get_retriever().search(
+        "Quelle est la sanction pénale pour un dépôt sauvage et le cumul PV amende administrative ?",
+        top_k=3,
+    )
+    combined = "\n".join(d["content"] for d in docs)
+    assert "R. 635-8 du Code pénal" in combined
+    assert "R. 610-5 du Code pénal" in combined
