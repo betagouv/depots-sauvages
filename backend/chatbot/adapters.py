@@ -362,12 +362,12 @@ class OpenAICompatibleAIAdapter(BaseAIAdapter):
             return None
         rag_context_blocks = [
             (
-                f"### Fiche interne (sans URL publique — ne pas créer de lien) : "
-                f"{doc['title']}\n{doc['content']}"
-                if str(doc.get("source", "")).startswith(
-                    ("Guide (", "Modèle (", "custom/", "modeles/")
+                f"### Source officielle (URL : {doc['url']}) : {doc['title']}\n{doc['content']}"
+                if doc.get("slug") and doc.get("url")
+                else (
+                    f"### Fiche interne (sans URL publique — ne pas créer de lien) : "
+                    f"{doc['title']}\n{doc['content']}"
                 )
-                else f"### Source : {doc['source']} ({doc['title']})\n{doc['content']}"
             )
             for doc in relevant_docs
         ]
