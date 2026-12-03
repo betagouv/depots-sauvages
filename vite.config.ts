@@ -30,6 +30,7 @@ export default defineConfig(({ mode }) => {
       ),
       'import.meta.env.VITE_LOGIN_REQUIRED': getSharedEnv('LOGIN_REQUIRED', env, 'true'),
       'import.meta.env.VITE_PROCONNECT_ENABLED': getSharedEnv('PROCONNECT_ENABLED', env, 'false'),
+      'import.meta.env.VITE_CRISP_ENABLED': getSharedEnv('CRISP_ENABLED', env, 'false'),
     },
     server: {
       allowedHosts: [

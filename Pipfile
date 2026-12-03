@@ -35,6 +35,7 @@ django-filter = "*"
 django-storages = "*"
 boto3 = "*"
 django-solo = "*"
+requests = "*"
 
 [dev-packages]
 black = "*"

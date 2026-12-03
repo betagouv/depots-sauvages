@@ -72,6 +72,8 @@ ANYMAIL = {
 # Rate limiting
 THROTTLE_SAFE_RATE = env("THROTTLE_SAFE_RATE", default="600/m")
 THROTTLE_UNSAFE_RATE = env("THROTTLE_UNSAFE_RATE", default="100/m")
+THROTTLE_CHATBOT_RATE = env("THROTTLE_CHATBOT_RATE", default="60/m")
+THROTTLE_CHATBOT_DAILY_RATE = env("THROTTLE_CHATBOT_DAILY_RATE", default="500/d")
 
 
 # ProConnect / OIDC Settings
@@ -100,9 +102,7 @@ if PROCONNECT_ENABLED:
 
 
 # Auth Configuration
-LOGIN_REQUIRED = env.bool(
-    "LOGIN_REQUIRED", default=env.bool("VITE_LOGIN_REQUIRED", default=False)
-)
+LOGIN_REQUIRED = env.bool("LOGIN_REQUIRED", default=env.bool("VITE_LOGIN_REQUIRED", default=False))
 
 # Admin configuration
 ENABLE_ADMIN = env.bool("ENABLE_ADMIN", default=True)
@@ -121,3 +121,7 @@ if BYPASS_AUTH_ENABLED:
 
 # Maximum request body size for uploads (Base64 photos batching)
 DATA_UPLOAD_MAX_MEMORY_SIZE = env.int("DATA_UPLOAD_MAX_MEMORY_SIZE", default=26214400)  # 25 MB
+
+# Chatbot AI Configuration
+CHATBOT_ENABLED = env.bool("CHATBOT_ENABLED", default=True)
+CHATBOT_STAFF_ONLY = env.bool("CHATBOT_STAFF_ONLY", default=False)

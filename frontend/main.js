@@ -45,6 +45,14 @@ const router = createRouter({
       return false
     }
 
+    // Avoid scroll to top when opening or closing a chatbot conversation modal
+    if (
+      to.path.startsWith('/chatbot-conversations') &&
+      from.path.startsWith('/chatbot-conversations')
+    ) {
+      return false
+    }
+
     return { top: 0 }
   },
   routes: [
@@ -272,6 +280,28 @@ const router = createRouter({
         breadcrumbParent: '/backoffice',
         requiresStaff: true,
         tab: 'proconnect',
+        activeMenu: '/backoffice',
+      },
+    },
+    {
+      path: '/chatbot-config',
+      name: 'ChatbotConfigBackoffice',
+      component: () => import('./pages/backoffice.vue'),
+      meta: {
+        title: 'Backoffice - Configuration Chatbot',
+        requiresStaff: true,
+        tab: 'chatbot',
+        activeMenu: '/backoffice',
+      },
+    },
+    {
+      path: '/chatbot-conversations/:conversationId?',
+      name: 'ChatbotConversationsBackoffice',
+      component: () => import('./pages/backoffice.vue'),
+      meta: {
+        title: 'Backoffice - Suivi des conversations Chatbot',
+        requiresStaff: true,
+        tab: 'chatbot-conversations',
         activeMenu: '/backoffice',
       },
     },

@@ -84,7 +84,10 @@
       />
 
       <div class="fr-mt-1w">
-        <VolumeGuideAccordion @select-volume="setVolume" />
+        <VolumeGuideAccordion
+          :current-volume-m3="store.formData.volumeM3"
+          @select-volume="setVolume"
+        />
       </div>
     </div>
 

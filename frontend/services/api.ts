@@ -11,7 +11,7 @@ export const BACKEND_URL = import.meta.env.DEV
 export const API_URL = `${BACKEND_URL}/api`
 
 // Helper to get CSRF token
-const getCSRFToken = (): string => {
+export const getCSRFToken = (): string => {
   const decodedCookie = decodeURIComponent(document.cookie)
   const cookies = decodedCookie.split(';').map((c) => c.trim())
 
@@ -36,6 +36,11 @@ export const API_URLS = {
   proconnectRejectedInfo: `${API_URL}/proconnect/rejected-info/`,
   proconnectDemanderAcces: `${API_URL}/proconnect/demander-acces/`,
   backofficeProConnectConfig: `${API_URL}/backoffice/proconnect-config/`,
+  chatbotStatus: `${API_URL}/chatbot/status/`,
+  chatbotConfig: `${API_URL}/chatbot/config/`,
+  chatbotTestConnection: `${API_URL}/chatbot/test-connection/`,
+  chatbotFeedback: `${API_URL}/chatbot/feedback/`,
+  chatbotConversations: `${API_URL}/chatbot/conversations/`,
 }
 
 // API functions
@@ -176,3 +181,137 @@ export const submitProConnectAccessRequest = (
   payload: ProConnectAccessRequestPayload
 ): Promise<{ success: boolean; message: string }> =>
   makeRequest(API_URLS.proconnectDemanderAcces, 'POST', payload)
+
+export interface ChatbotConfigData {
+  id?: number
+  provider: string
+  model: string
+  api_key?: string
+  base_url?: string
+  timeout: number
+  system_prompt: string
+  has_api_key?: boolean
+  api_key_masked?: string
+  default_system_prompt?: string
+}
+
+export interface ChatbotStatusResponse {
+  available: boolean
+}
+
+export const getChatbotStatus = (): Promise<ChatbotStatusResponse> =>
+  makeRequest(API_URLS.chatbotStatus, 'GET')
+
+export const getChatbotConfig = (): Promise<ChatbotConfigData> =>
+  makeRequest(API_URLS.chatbotConfig, 'GET')
+
+export const updateChatbotConfig = (
+  payload: Partial<ChatbotConfigData> & { clear_api_key?: boolean }
+): Promise<ChatbotConfigData> =>
+  makeRequest(API_URLS.chatbotConfig, 'PUT', payload)
+
+export interface ChatbotTestConnectionResponse {
+  success: boolean
+  message?: string
+  error?: string
+  provider?: string
+  model?: string
+  latency_ms?: number
+  sample_reply?: string
+  status_code?: number
+}
+
+export const testChatbotConnection = (
+  payload: Partial<ChatbotConfigData>
+): Promise<ChatbotTestConnectionResponse> =>
+  makeRequest(API_URLS.chatbotTestConnection, 'POST', payload)
+
+export interface SendChatbotFeedbackPayload {
+  conversationId?: string
+  messageId?: string
+  messageIndex?: number
+  feedback: 'up' | 'down' | ''
+}
+
+export const sendChatbotFeedback = (
+  payload: SendChatbotFeedbackPayload
+): Promise<{ success: boolean; conversationId: string; feedback: string }> =>
+  makeRequest(API_URLS.chatbotFeedback, 'POST', payload)
+
+export interface ChatbotConversationSummary {
+  id: string
+  user_email: string
+  user_name: string
+  current_path: string
+  messages_count: number
+  first_user_message: string
+  last_user_message: string
+  has_draft_proposed: boolean
+  feedback: 'up' | 'down' | ''
+  has_annotation: boolean
+  annotation_reviewed: boolean
+  created: string
+  modified: string
+}
+
+export interface ChatbotConversationDetail extends ChatbotConversationSummary {
+  admin_annotation: string
+  messages: Array<{
+    id: string
+    role: 'user' | 'assistant'
+    content: string
+    timestamp: string
+    tool_calls?: Array<any>
+    feedback?: 'up' | 'down'
+  }>
+}
+
+export interface ChatbotConversationsListResponse {
+  count: number
+  page: number
+  page_size: number
+  stats: {
+    total_conversations: number
+    drafts_count: number
+    positive_count: number
+    negative_count: number
+  }
+  results: ChatbotConversationSummary[]
+}
+
+export const getChatbotConversations = (params: {
+  page?: number
+  page_size?: number
+  search?: string
+  has_draft?: string
+  feedback?: string
+  annotated?: string
+  reviewed?: string
+}): Promise<ChatbotConversationsListResponse> => {
+  const query = new URLSearchParams()
+  if (params.page) query.append('page', params.page.toString())
+  if (params.page_size) query.append('page_size', params.page_size.toString())
+  if (params.search) query.append('search', params.search)
+  if (params.has_draft) query.append('has_draft', params.has_draft)
+  if (params.feedback) query.append('feedback', params.feedback)
+  if (params.annotated) query.append('annotated', params.annotated)
+  if (params.reviewed) query.append('reviewed', params.reviewed)
+
+  const queryString = query.toString() ? `?${query.toString()}` : ''
+  return makeRequest(`${API_URLS.chatbotConversations}${queryString}`, 'GET')
+}
+
+export const getChatbotConversationDetail = (id: string): Promise<ChatbotConversationDetail> =>
+  makeRequest(`${API_URLS.chatbotConversations}${id}/`, 'GET')
+
+export const updateChatbotConversationAnnotation = (
+  id: string,
+  payload: { admin_annotation?: string; annotation_reviewed?: boolean }
+): Promise<ChatbotConversationDetail> =>
+  makeRequest(`${API_URLS.chatbotConversations}${id}/`, 'PATCH', payload)
+
+export const deleteChatbotConversation = (id: string): Promise<void> =>
+  makeRequest(`${API_URLS.chatbotConversations}${id}/`, 'DELETE')
+
+
+

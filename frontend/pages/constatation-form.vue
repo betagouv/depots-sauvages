@@ -62,7 +62,9 @@ onMounted(async () => {
           }
         }
       } else {
-        store.resetStore()
+        if (!store.consumePendingChatbotDraft()) {
+          store.resetStore()
+        }
 
         // The contact person fills the form and receives follow-ups.
         // He is by default the logged-in user on a brand new draft.

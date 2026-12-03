@@ -6,7 +6,7 @@
           class="fr-h1"
           style="margin-bottom: 0.5rem; display: flex; align-items: center; gap: 0.75rem"
         >
-          <span class="fr-icon-settings-5-line fr-text-title-blue-france" aria-hidden="true"></span>
+          <span class="fr-icon-settings-5-line fr-text-title--blue-france" aria-hidden="true"></span>
           Back-office de Pilotage
         </h1>
       </div>
@@ -75,6 +75,28 @@
             Accès ProConnect
           </button>
         </li>
+        <li role="presentation">
+          <button
+            class="fr-tabs__tab"
+            :aria-selected="currentTab === 'chatbot'"
+            role="tab"
+            @click="router.push({ path: '/chatbot-config', query: route.query })"
+          >
+            <span class="fr-icon-settings-5-line fr-mr-1w" aria-hidden="true"></span>
+            Config Chatbot
+          </button>
+        </li>
+        <li role="presentation">
+          <button
+            class="fr-tabs__tab"
+            :aria-selected="currentTab === 'chatbot-conversations'"
+            role="tab"
+            @click="router.push({ path: '/chatbot-conversations', query: route.query })"
+          >
+            <span class="fr-icon-chat-3-line fr-mr-1w" aria-hidden="true"></span>
+            Conversations Chatbot
+          </button>
+        </li>
       </ul>
       <DashboardTab v-if="currentTab === 'dashboard'" />
 
@@ -85,12 +107,18 @@
       <UsersTab v-if="currentTab === 'users'" />
 
       <ProConnectConfigTab v-if="currentTab === 'proconnect'" />
+
+      <ChatbotConfigTab v-if="currentTab === 'chatbot'" />
+
+      <ChatbotConversationsTab v-if="currentTab === 'chatbot-conversations'" />
     </div>
   </div>
 </template>
 
 
 <script setup lang="ts">
+import ChatbotConfigTab from '@/components/backoffice/ChatbotConfigTab.vue'
+import ChatbotConversationsTab from '@/components/backoffice/ChatbotConversationsTab.vue'
 import DashboardTab from '@/components/backoffice/DashboardTab.vue'
 import DetailTab from '@/components/backoffice/DetailTab.vue'
 import ProConnectConfigTab from '@/components/backoffice/ProConnectConfigTab.vue'
@@ -98,7 +126,7 @@ import ProceduresTab from '@/components/backoffice/ProceduresTab.vue'
 import UsersTab from '@/components/backoffice/UsersTab.vue'
 
 import { useBackofficeStore } from '@/stores/backoffice'
-import { computed, onMounted } from 'vue'
+import { computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 const store = useBackofficeStore()
@@ -111,13 +139,17 @@ const selectedProcedureId = computed(() => {
   return id ? parseInt(id as string, 10) : null
 })
 
-onMounted(async () => {
-  if (currentTab.value === 'dashboard') {
-    await store.fetchDashboardStats()
-  } else {
-    await store.fetchProcedures()
-  }
-})
+watch(
+  currentTab,
+  async (tab) => {
+    if (tab === 'dashboard') {
+      await store.fetchDashboardStats()
+    } else if (tab === 'list' || tab === 'detail') {
+      await store.fetchProcedures()
+    }
+  },
+  { immediate: true }
+)
 
 const viewDetail = (id: number) => {
   router.push({

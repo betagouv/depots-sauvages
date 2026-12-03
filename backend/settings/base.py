@@ -50,6 +50,7 @@ INSTALLED_APPS = [
     "backend.activity_logs",
     "backend.proconnect",
     "backend.sentry",
+    "backend.chatbot",
 ]
 
 TRACKMAN_DATABASE_ALIAS = "stats_db"
@@ -171,6 +172,8 @@ REST_FRAMEWORK = {
 # Global rate limits (requests per minute)
 THROTTLE_SAFE_RATE = "300/m"
 THROTTLE_UNSAFE_RATE = "60/m"
+THROTTLE_CHATBOT_RATE = "10/m"
+THROTTLE_CHATBOT_DAILY_RATE = "50/d"
 
 SPECTACULAR_SETTINGS = {
     "TITLE": "Dépôts Sauvages API",
@@ -261,6 +264,10 @@ ADMIN_URL_NAME = "admin"
 # Bypass Auth Configuration
 BYPASS_AUTH_ENABLED = False
 ENV_NAME = "development"
+
+# Chatbot AI Configuration (defaults)
+CHATBOT_ENABLED = False
+CHATBOT_STAFF_ONLY = False
 
 # Permissions Policy
 PERMISSIONS_POLICY = {

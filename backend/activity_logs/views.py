@@ -5,7 +5,7 @@ from backend.teams.models import get_user_team_id
 
 
 class TrackActivityMixin:
-    def _track(self, action, target, constatation_id=None, **data):
+    def track_activity(self, action, target, constatation_id=None, **data):
         suivi_procedure_id = None
         if constatation_id is not None:
             suivi_procedure_id = (

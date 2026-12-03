@@ -139,6 +139,8 @@ ANYMAIL = {
 # Rate limiting
 THROTTLE_SAFE_RATE = env("THROTTLE_SAFE_RATE", default="400/m")
 THROTTLE_UNSAFE_RATE = env("THROTTLE_UNSAFE_RATE", default="100/m")
+THROTTLE_CHATBOT_RATE = env("THROTTLE_CHATBOT_RATE", default="10/m")
+THROTTLE_CHATBOT_DAILY_RATE = env("THROTTLE_CHATBOT_DAILY_RATE", default="50/d")
 
 
 # Reverse proxy settings
@@ -240,3 +242,7 @@ if CELLAR_HOST and CELLAR_KEY_ID and CELLAR_KEY_SECRET and CELLAR_MEDIA_BUCKET_N
         CONTENT_SECURITY_POLICY["DIRECTIVES"]["img-src"].extend(cellar_origins)
     if "CSP_MEDIA_SRC" not in env:
         CONTENT_SECURITY_POLICY["DIRECTIVES"]["media-src"].extend(cellar_origins)
+
+# Chatbot AI Configuration
+CHATBOT_ENABLED = env.bool("CHATBOT_ENABLED", default=False)
+CHATBOT_STAFF_ONLY = env.bool("CHATBOT_STAFF_ONLY", default=False)
