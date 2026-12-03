@@ -187,7 +187,7 @@ class Migration(migrations.Migration):
             options={
                 "verbose_name": "Conversation Chatbot",
                 "verbose_name_plural": "Conversations Chatbot",
-                "ordering": ["-modified"],
+                "ordering": ["-created"],
             },
         ),
     ]

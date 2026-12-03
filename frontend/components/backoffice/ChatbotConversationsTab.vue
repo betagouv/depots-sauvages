@@ -187,7 +187,7 @@
             @click="openDetail(conv.id)"
           >
             <td class="fr-text--xs whitespace-nowrap">
-              <strong>{{ formatDate(conv.modified) }}</strong>
+              <strong>{{ formatDate(conv.created) }}</strong>
             </td>
             <td>
               <div class="fr-text--xs fr-text--bold">{{ conv.user_name || 'Agent' }}</div>
@@ -265,8 +265,8 @@
       <div v-if="selectedConversation">
         <p class="fr-text--xs fr-text-mention--grey fr-mb-2w">
           Utilisateur : <strong>{{ selectedConversation.user_email }}</strong> | Page :
-          <code>{{ selectedConversation.current_path || '/' }}</code> | Dernière modification :
-          {{ formatDate(selectedConversation.modified) }}
+          <code>{{ selectedConversation.current_path || '/' }}</code> | Créée le :
+          {{ formatDate(selectedConversation.created) }}
         </p>
 
         <div class="conversation-modal-body fr-p-2w">

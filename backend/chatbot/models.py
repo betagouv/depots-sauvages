@@ -155,7 +155,7 @@ class ChatbotConversation(TimeStampedModel):
     class Meta:
         verbose_name = "Conversation Chatbot"
         verbose_name_plural = "Conversations Chatbot"
-        ordering = ["-modified"]
+        ordering = ["-created"]
 
     @property
     def has_annotation(self) -> bool:
