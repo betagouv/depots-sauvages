@@ -56,6 +56,9 @@
                 <router-link class="fr-link" to="/cookies">Gestion des cookies</router-link>
               </li>
               <li class="fr-mb-1w">
+                <router-link class="fr-link" to="/stats">Statistiques</router-link>
+              </li>
+              <li class="fr-mb-1w">
                 <router-link class="fr-link" to="/plan-du-site" aria-current="page">Plan du site</router-link>
               </li>
             </ul>
