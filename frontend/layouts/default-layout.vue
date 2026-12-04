@@ -308,6 +308,7 @@ const afterMandatoryLinks = [
   { label: 'Conditions générales d’utilisation', to: '/cgu' },
   { label: 'Plan du site', to: '/plan-du-site' },
   { label: 'Foire aux questions', to: '/faq' },
+  { label: 'Statistiques', to: '/stats' },
 ]
 </script>
 
