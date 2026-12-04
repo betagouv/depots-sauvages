@@ -92,6 +92,13 @@ SEO_PATTERNS = [
         },
     ),
     (
+        r"^/stats$",
+        {
+            "title": "Statistiques - Stop Dépôt Sauvage",
+            "desc": "Indicateurs d'usage et d'impact de Stop Dépôt Sauvage, mis à jour automatiquement.",
+        },
+    ),
+    (
         r"^/login-demo$",
         {
             "title": "Connexion démo - Stop Dépôt Sauvage",

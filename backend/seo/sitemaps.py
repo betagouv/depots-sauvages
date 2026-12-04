@@ -19,6 +19,7 @@ STATIC_PUBLIC_PATHS = [
     ("/rdv", 0.6),
     ("/rejoindre-le-dispositif", 0.6),
     ("/contact", 0.5),
+    ("/stats", 0.4),
 ]
 
 
