@@ -2,6 +2,7 @@ import json
 from pathlib import Path
 
 from django.db import migrations
+from django.db.models import F, OuterRef, Subquery
 
 
 def load_initial_exclusions(apps, schema_editor):
@@ -14,13 +15,11 @@ def load_initial_exclusions(apps, schema_editor):
     if fixture_path.exists():
         with open(fixture_path, encoding="utf-8") as f:
             exclusions_data = json.load(f)
-
         for item in exclusions_data:
             fields = item.get("fields", {})
             siren = fields.get("siren", "")
             label = fields.get("label", "")
             reason = fields.get("reason", "")
-
             # Avoid duplicates if fixture was partially or already loaded
             if siren:
                 TeamAutoCreationExclusion.objects.get_or_create(
@@ -37,53 +36,56 @@ def populate_and_migrate_teams(apps, schema_editor):
     Constatation = apps.get_model("constatations", "Constatation")
     SuiviProcedure = apps.get_model("procedures", "SuiviProcedure")
     ProConnectProfile = apps.get_model("proconnect", "ProConnectProfile")
-
     # 0. Ensure initial exclusions are loaded
     load_initial_exclusions(apps, schema_editor)
-
-    # 1. Backfill created_by and updated_by on Constatation from existing user
-    for c in Constatation.objects.filter(user__isnull=False):
-        c.created_by_id = c.user_id
-        c.updated_by_id = c.user_id
-        c.save(update_fields=["created_by", "updated_by"])
-
-    # 2. Backfill updated_by on SuiviProcedure from constatation.updated_by
-    for sp in SuiviProcedure.objects.filter(constatation__isnull=False):
-        if sp.constatation.updated_by_id:
-            sp.updated_by_id = sp.constatation.updated_by_id
-            sp.save(update_fields=["updated_by"])
-
+    # 1. Backfill created_by and updated_by on Constatation from existing user (only when null)
+    Constatation.objects.filter(user__isnull=False, created_by__isnull=True).update(
+        created_by=F("user")
+    )
+    Constatation.objects.filter(user__isnull=False, updated_by__isnull=True).update(
+        updated_by=F("user")
+    )
+    # 2. Backfill updated_by on SuiviProcedure from constatation.updated_by (only when null)
+    SuiviProcedure.objects.filter(
+        constatation__isnull=False,
+        updated_by__isnull=True,
+        constatation__updated_by__isnull=False,
+    ).update(
+        updated_by_id=Subquery(
+            Constatation.objects.filter(pk=OuterRef("constatation_id")).values("updated_by_id")[:1]
+        )
+    )
     # 3. Retrieve excluded SIREN set
     excluded_sirens = set(
         TeamAutoCreationExclusion.objects.exclude(siren="").values_list("siren", flat=True)
     )
-
     # 4. Ensure all existing users have a UserProfile
-    for u in User.objects.all():
-        UserProfile.objects.get_or_create(user=u)
-
+    existing_profile_user_ids = set(UserProfile.objects.values_list("user_id", flat=True))
+    missing_profiles = [
+        UserProfile(user_id=user_id)
+        for user_id in User.objects.values_list("id", flat=True)
+        if user_id not in existing_profile_user_ids
+    ]
+    if missing_profiles:
+        UserProfile.objects.bulk_create(missing_profiles, ignore_conflicts=True)
     # 5. Migrate users with eligible ProConnect profiles to Teams
     for profile in ProConnectProfile.objects.select_related("user"):
         siret = (profile.siret or "").strip()
         siren = (profile.siren or "").strip() or (siret[:9] if len(siret) >= 9 else "")
         user = profile.user
-
         if not siret or len(siret) != 14:
             continue
         if siren in excluded_sirens:
             continue
-
         team_name = (profile.organization_label or "").strip() or f"Organisation {siret}"
         team, _ = Team.objects.get_or_create(
             siret=siret,
             defaults={"name": team_name, "siren": siren},
         )
-
         user_profile, _ = UserProfile.objects.get_or_create(user=user)
         if not user_profile.team_id:
             user_profile.team = team
             user_profile.save(update_fields=["team"])
-
         # Associate historical user's constatations with the team
         Constatation.objects.filter(user=user, team__isnull=True).update(team=team)
 
