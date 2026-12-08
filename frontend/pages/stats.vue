@@ -44,8 +44,7 @@
         title="Tableau de bord des statistiques de Stop Dépôt Sauvage"
         loading="lazy"
         width="100%"
-        height="1800"
-        frameborder="0"
+        height="3900"
         class="stats-dashboard"
       ></iframe>
     </div>
@@ -53,8 +52,9 @@
 </template>
 
 <script setup lang="ts">
-const dashboardUrl =
-  'https://stopdepotsauvage-stats.osc-secnum-fr1.scalingo.io/public/dashboard/8cd29112-9497-4f0b-b8b7-1b481e2c46e5'
+import { METABASE_STATS_URL } from '@/services/config'
+
+const dashboardUrl = METABASE_STATS_URL
 const embedUrl = `${dashboardUrl}#bordered=false&titled=false`
 </script>
 
