@@ -17,6 +17,9 @@ export const MATOMO_ENABLED = getEnvBool('VITE_MATOMO_ENABLED', false)
 export const CRISP_ENABLED = getEnvBool('VITE_CRISP_ENABLED', false)
 export const LA_POSTE_SUIVI_BASE_URL =
   import.meta.env.VITE_LA_POSTE_SUIVI_URL || 'https://www.laposte.fr/outils/suivre-vos-envois'
+export const METABASE_STATS_URL =
+  import.meta.env.VITE_METABASE_STATS_URL ||
+  'https://stopdepotsauvage-stats.osc-secnum-fr1.scalingo.io/public/dashboard/8cd29112-9497-4f0b-b8b7-1b481e2c46e5'
 export const SENTRY_ENABLED = getEnvBool('VITE_SENTRY_ENABLED', false)
 export const SENTRY_DEBUG = getEnvBool('VITE_SENTRY_DEBUG', false)
 export const SENTRY_DSN = import.meta.env.VITE_SENTRY_DSN || ''

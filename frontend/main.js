@@ -343,6 +343,12 @@ const router = createRouter({
       meta: { breadcrumbBand: true, title: 'Plan du site' },
     },
     {
+      path: '/stats',
+      name: 'Stats',
+      component: () => import('./pages/stats.vue'),
+      meta: { breadcrumbBand: true, title: 'Statistiques' },
+    },
+    {
       path: '/comment-agir',
       name: 'CommentAgir',
       component: () => import('./pages/comment-agir.vue'),

@@ -24,7 +24,7 @@ L'en-tête de sécurité du contenu est configuré directement dans les paramèt
    En production, toutes les communications sont chiffrées. L'application bloque le chargement d'éléments en HTTP non sécurisé via la politique de sécurité du contenu implicite.
 
 4. **Restriction des cadres et en-tête d'intégration dans les cadres** :
-   * La directive gérant le chargement des cadres limite l'intégration d'iframes aux seules origines autorisées, comme l'application elle-même, le simulateur externe d'éligibilité et l'outil de suivi interne. Cela protège l'utilisateur contre l'intégration de cadres malveillants.
+   * La directive gérant le chargement des cadres limite l'intégration d'iframes aux seules origines autorisées, comme l'application elle-même, le simulateur externe d'éligibilité, l'outil de suivi interne et le tableau de bord public des statistiques (Metabase, page `/stats`). Cela protège l'utilisateur contre l'intégration de cadres malveillants.
    * L'en-tête de réponse HTTP gérant les options de cadres est configuré au niveau du middleware pour interdire le détournement de clic sur le site.
 
 ---

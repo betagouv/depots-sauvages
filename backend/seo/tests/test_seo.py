@@ -206,7 +206,13 @@ def test_no_structured_data_outside_articles(client):
 @pytest.mark.django_db
 @pytest.mark.parametrize(
     "path",
-    ["/mes-procedures", "/se-preparer", "/suivi-procedure/12", "/tableau-de-bord", "/constatation-fin/3"],
+    [
+        "/mes-procedures",
+        "/se-preparer",
+        "/suivi-procedure/12",
+        "/tableau-de-bord",
+        "/constatation-fin/3",
+    ],
 )
 def test_private_pages_are_not_indexable_in_prod(client, settings, path):
     settings.ENV_NAME = "prod"
@@ -333,3 +339,19 @@ def test_static_titles_fit_dsfr_limit():
 
     titles = [DEFAULT_TITLE] + [seo_data["title"] for _, seo_data in SEO_PATTERNS]
     assert [title for title in titles if len(title) > 60] == []
+
+
+@pytest.mark.django_db
+def test_seo_metadata_and_sitemap_stats(client, settings):
+    settings.SITE_BASE_URL = "https://stopdepotsauvage.beta.gouv.fr"
+    response = client.get("/stats")
+    assert response.status_code == 200
+    content = response.content.decode()
+    assert "<title>Statistiques - Stop Dépôt Sauvage</title>" in content
+    assert "Indicateurs d&#x27;usage et d&#x27;impact de Stop Dépôt Sauvage" in content
+    sitemap_response = client.get("/sitemap.xml")
+    assert sitemap_response.status_code == 200
+    assert (
+        "<loc>https://stopdepotsauvage.beta.gouv.fr/stats</loc>"
+        in sitemap_response.content.decode()
+    )
