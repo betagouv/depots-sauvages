@@ -1,9 +1,20 @@
+import unicodedata
+
 import django_filters
 from django.contrib.auth import get_user_model
+from django.db import connection
 from django.db.models import Q
 
 from backend.constatations.models import Constatation
 from backend.teams.models import Team, TeamAutoCreationExclusion
+
+
+def _strip_accents(text):
+    if not text:
+        return ""
+    return "".join(
+        c for c in unicodedata.normalize("NFD", str(text)) if unicodedata.category(c) != "Mn"
+    ).lower()
 
 
 class BackofficeProcedureFilterSet(django_filters.FilterSet):
@@ -71,14 +82,35 @@ class BackofficeProcedureFilterSet(django_filters.FilterSet):
         return queryset
 
     def filter_search(self, queryset, name, value):
-        if value:
-            return queryset.filter(
-                Q(commune__icontains=value)
-                | Q(constatant_nom__icontains=value)
-                | Q(constatant_prenom__icontains=value)
-                | Q(user__email__icontains=value)
+        value = (value or "").strip()
+        if not value:
+            return queryset
+        cleaned_id = value.lstrip("#")
+        procedure_id = int(cleaned_id) if cleaned_id.isdigit() else None
+        if connection.vendor == "postgresql":
+            query = (
+                Q(commune__unaccent__icontains=value)
+                | Q(constatant_nom__unaccent__icontains=value)
+                | Q(constatant_prenom__unaccent__icontains=value)
+                | Q(user__email__unaccent__icontains=value)
             )
-        return queryset
+            if procedure_id is not None:
+                query |= Q(id=procedure_id)
+            return queryset.filter(query)
+        normalized_query = _strip_accents(value)
+        matching_ids = []
+        for pk, commune, nom, prenom, email in queryset.values_list(
+            "id", "commune", "constatant_nom", "constatant_prenom", "user__email"
+        ):
+            if (
+                (procedure_id is not None and pk == procedure_id)
+                or normalized_query in _strip_accents(commune)
+                or normalized_query in _strip_accents(nom)
+                or normalized_query in _strip_accents(prenom)
+                or normalized_query in _strip_accents(email)
+            ):
+                matching_ids.append(pk)
+        return queryset.filter(id__in=matching_ids)
 
 
 class BackofficeUserFilterSet(django_filters.FilterSet):
@@ -86,10 +118,16 @@ class BackofficeUserFilterSet(django_filters.FilterSet):
     procedures_count = django_filters.CharFilter(method="filter_procedures_count")
     has_procedures = django_filters.CharFilter(method="filter_has_procedures")
     has_proconnect = django_filters.CharFilter(method="filter_has_proconnect")
-    team__name = django_filters.CharFilter(field_name="profile__team__name", lookup_expr="icontains")
-    team__siret = django_filters.CharFilter(field_name="profile__team__siret", lookup_expr="icontains")
+    team__name = django_filters.CharFilter(
+        field_name="profile__team__name", lookup_expr="icontains"
+    )
+    team__siret = django_filters.CharFilter(
+        field_name="profile__team__siret", lookup_expr="icontains"
+    )
     team_name = django_filters.CharFilter(field_name="profile__team__name", lookup_expr="icontains")
-    team_siret = django_filters.CharFilter(field_name="profile__team__siret", lookup_expr="icontains")
+    team_siret = django_filters.CharFilter(
+        field_name="profile__team__siret", lookup_expr="icontains"
+    )
     has_team = django_filters.CharFilter(method="filter_has_team")
 
     class Meta:
@@ -174,8 +212,6 @@ class BackofficeTeamAutoCreationExclusionFilterSet(django_filters.FilterSet):
     def filter_search(self, queryset, name, value):
         if value:
             return queryset.filter(
-                Q(label__icontains=value)
-                | Q(siren__icontains=value)
-                | Q(reason__icontains=value)
+                Q(label__icontains=value) | Q(siren__icontains=value) | Q(reason__icontains=value)
             )
         return queryset
