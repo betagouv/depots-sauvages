@@ -9,7 +9,7 @@
           v-model="filters.search"
           type="text"
           class="fr-input bo-w-full"
-          placeholder="🔍 Rechercher une commune ou agent..."
+          placeholder="🔍 Rechercher par n° de procédure, commune, agent ou e-mail..."
         />
       </div>
 
@@ -287,7 +287,7 @@ import {
   parseQueryParam,
 } from '@/utils/backoffice'
 import { formatConstatationDate } from '@/utils/date'
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import DetailTabAuthor from '@/components/backoffice/DetailTabAuthor.vue'
@@ -368,43 +368,81 @@ const fetchBackendProcedures = async () => {
   })
 }
 
-// Sync filters changes with route queries
+const buildFilterQuery = () => {
+  const query: Record<string, string> = {}
+
+  if (filters.value.etape && filters.value.etape !== 'Tous') {
+    query.etape = filters.value.etape.toString()
+  }
+
+  if (filters.value.traitement && filters.value.traitement !== 'Tous') {
+    query.traitement = filters.value.traitement
+  }
+
+  if (filters.value.assignee && filters.value.assignee !== 'Tous') {
+    query.assignee = filters.value.assignee
+  }
+
+  if (filters.value.casReels && filters.value.casReels !== 'Oui') {
+    query.casReels = filters.value.casReels
+  }
+
+  if (filters.value.auteurIdentifie && filters.value.auteurIdentifie !== 'Tous') {
+    query.auteurIdentifie = filters.value.auteurIdentifie
+  }
+
+  if (filters.value.besoinAccompagnement && filters.value.besoinAccompagnement !== 'Tous') {
+    query.besoinAccompagnement = filters.value.besoinAccompagnement
+  }
+
+  if (filters.value.search) {
+    query.search = filters.value.search
+  }
+
+  return query
+}
+
+let searchDebounceTimer: ReturnType<typeof setTimeout> | null = null
+
+onBeforeUnmount(() => {
+  if (searchDebounceTimer) {
+    clearTimeout(searchDebounceTimer)
+  }
+})
+
+// Sync non-search filter changes immediately with route queries
 watch(
-  filters,
-  (newFilters) => {
-    const query: Record<string, string> = {}
-
-    if (newFilters.etape && newFilters.etape !== 'Tous') {
-      query.etape = newFilters.etape.toString()
+  () => [
+    filters.value.etape,
+    filters.value.traitement,
+    filters.value.assignee,
+    filters.value.casReels,
+    filters.value.auteurIdentifie,
+    filters.value.besoinAccompagnement,
+  ],
+  () => {
+    if (searchDebounceTimer) {
+      clearTimeout(searchDebounceTimer)
+      searchDebounceTimer = null
     }
+    router.replace({ query: buildFilterQuery() })
+  }
+)
 
-    if (newFilters.traitement && newFilters.traitement !== 'Tous') {
-      query.traitement = newFilters.traitement
+// Debounce search input sync with route queries to avoid losing focus or firing a request per keystroke
+watch(
+  () => filters.value.search,
+  (newSearch) => {
+    const currentQuerySearch = parseQueryParam(route.query.search, '')
+    if (newSearch === currentQuerySearch) return
+    if (searchDebounceTimer) {
+      clearTimeout(searchDebounceTimer)
     }
-
-    if (newFilters.assignee && newFilters.assignee !== 'Tous') {
-      query.assignee = newFilters.assignee
-    }
-
-    if (newFilters.casReels && newFilters.casReels !== 'Oui') {
-      query.casReels = newFilters.casReels
-    }
-
-    if (newFilters.auteurIdentifie && newFilters.auteurIdentifie !== 'Tous') {
-      query.auteurIdentifie = newFilters.auteurIdentifie
-    }
-
-    if (newFilters.besoinAccompagnement && newFilters.besoinAccompagnement !== 'Tous') {
-      query.besoinAccompagnement = newFilters.besoinAccompagnement
-    }
-
-    if (newFilters.search) {
-      query.search = newFilters.search
-    }
-
-    router.replace({ query })
-  },
-  { deep: true }
+    searchDebounceTimer = setTimeout(() => {
+      searchDebounceTimer = null
+      router.replace({ query: buildFilterQuery() })
+    }, 250)
+  }
 )
 
 // Sync route query changes to backend fetch
@@ -419,7 +457,10 @@ watch(
       filters.value.casReels = parseQueryParam(newQuery.casReels, 'Oui')
       filters.value.auteurIdentifie = parseQueryParam(newQuery.auteurIdentifie, 'Tous')
       filters.value.besoinAccompagnement = parseQueryParam(newQuery.besoinAccompagnement, 'Tous')
-      filters.value.search = parseQueryParam(newQuery.search, '')
+      const querySearch = parseQueryParam(newQuery.search, '')
+      if (filters.value.search !== querySearch && !searchDebounceTimer) {
+        filters.value.search = querySearch
+      }
       await fetchBackendProcedures()
     }
   },
@@ -499,12 +540,6 @@ const filteredProcedures = computed(() => {
       return false
     if (filters.value.besoinAccompagnement === 'Non' && procedure.besoin_accompagnement)
       return false
-    if (filters.value.search) {
-      const q = filters.value.search.toLowerCase()
-      const inCommune = procedure.commune.toLowerCase().includes(q)
-      const inAgent = procedure.agent.toLowerCase().includes(q)
-      if (!inCommune && !inAgent) return false
-    }
     return true
   })
 })

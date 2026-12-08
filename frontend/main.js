@@ -53,6 +53,11 @@ const router = createRouter({
       return false
     }
 
+    // Avoid scroll to top when only query params change on the same path
+    if (to.path === from.path) {
+      return false
+    }
+
     return { top: 0 }
   },
   routes: [
