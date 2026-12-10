@@ -1,7 +1,10 @@
-import { mount } from '@vue/test-utils'
-import { describe, expect, it, vi } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import NotificationStep from '../components/steps/Notification.vue'
+import * as api from '../services/api'
 import * as matomo from '../services/matomo'
+import { useSuiviStore, type SuiviProcedure } from '../stores/suivi-procedure'
 import { buildLaPosteSuiviUrl } from '../utils/procedure'
 
 vi.mock('../services/matomo', () => ({
@@ -13,7 +16,23 @@ vi.mock('../services/tracking', () => ({
   trackUserAction: vi.fn(),
 }))
 
+vi.mock('../services/api', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../services/api')>()
+  return {
+    ...actual,
+    postResource: vi.fn(),
+    patchResource: vi.fn(),
+    fetchResource: vi.fn(),
+  }
+})
+
 describe('Notification.vue & Suivi La Poste', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.clearAllMocks()
+    vi.mocked(api.postResource).mockResolvedValue(null)
+  })
+
   describe('buildLaPosteSuiviUrl', () => {
     it('retourne une URL La Poste avec le numéro nettoyé d’espaces et en majuscules', () => {
       expect(buildLaPosteSuiviUrl('1a 009 158 2038 0')).toBe(
@@ -36,7 +55,10 @@ describe('Notification.vue & Suivi La Poste', () => {
   })
 
   describe('Composant Notification', () => {
-    const makeSuivi = (numeroSuivi = '') => ({
+    const makeSuivi = (
+      numeroSuivi = '',
+      overrides: Partial<SuiviProcedure> = {}
+    ): SuiviProcedure => ({
       etape_en_cours: 2,
       preuves_fournies: true,
       constatation_signee: true,
@@ -65,7 +87,29 @@ describe('Notification.vue & Suivi La Poste', () => {
       montant_recouvre: false,
       dossier_archive: false,
       identification_reussie: true,
+      laposte_statut_code: '',
+      laposte_statut_libelle: '',
+      laposte_statut_date: null,
+      laposte_est_final: false,
+      laposte_derniere_synchro: null,
+      laposte_erreur: '',
+      ...overrides,
     })
+
+    const defaultStubs = {
+      DsfrAlert: true,
+      DsfrButton: true,
+      DsfrInput: true,
+      DsfrSelect: {
+        name: 'DsfrSelect',
+        props: ['modelValue', 'label', 'options', 'defaultUnselectedText'],
+        template: '<select />',
+      },
+      ListeActions: {
+        template:
+          '<div><slot name="extra-lettre_envoyee" /><slot name="extra-ar_recu" /></div>',
+      },
+    }
 
     it('affiche le lien de suivi La Poste lorsque le numéro est renseigné', async () => {
       const wrapper = mount(NotificationStep, {
@@ -75,15 +119,7 @@ describe('Notification.vue & Suivi La Poste', () => {
           constatationId: 1,
         },
         global: {
-          stubs: {
-            DsfrAlert: true,
-            DsfrButton: true,
-            DsfrInput: true,
-            DsfrSelect: true,
-            ListeActions: {
-              template: '<div><slot name="extra-lettre_envoyee" /></div>',
-            },
-          },
+          stubs: defaultStubs,
         },
       })
 
@@ -106,20 +142,13 @@ describe('Notification.vue & Suivi La Poste', () => {
           constatationId: 1,
         },
         global: {
-          stubs: {
-            DsfrAlert: true,
-            DsfrButton: true,
-            DsfrInput: true,
-            DsfrSelect: true,
-            ListeActions: {
-              template: '<div><slot name="extra-lettre_envoyee" /></div>',
-            },
-          },
+          stubs: defaultStubs,
         },
       })
 
       const link = wrapper.find('a[href*="laposte.fr"]')
       expect(link.exists()).toBe(false)
+      expect(wrapper.find('[data-testid="laposte-status-box"]').exists()).toBe(false)
     })
 
     it('affiche le conseil de conservation pour les archives et ne propose plus la case copie_archives', () => {
@@ -138,10 +167,144 @@ describe('Notification.vue & Suivi La Poste', () => {
         },
       })
 
-      expect(wrapper.text()).toContain('Pensez à conserver une copie de tous les documents pour vos archives.')
+      expect(wrapper.text()).toContain(
+        'Pensez à conserver une copie de tous les documents pour vos archives.'
+      )
       const listeActions = wrapper.findComponent({ name: 'ListeActions' })
-      const actions = (listeActions.props('actions') as any[])
+      const actions = listeActions.props('actions') as any[]
       expect(actions.some((a) => a.id === 'copie_archives')).toBe(false)
+    })
+
+    it('affiche l’encart Statut La Poste en cas de succès', () => {
+      const wrapper = mount(NotificationStep, {
+        props: {
+          suivi: makeSuivi('1A00915820380', {
+            laposte_statut_code: 'DI1',
+            laposte_statut_libelle: 'Votre courrier a été distribué.',
+            laposte_statut_date: '2026-10-16T10:00:00Z',
+            laposte_est_final: true,
+            ar_statut: 'distribue',
+          }),
+          lettreInfoUrl: '/api/lettre-info/1',
+          constatationId: 1,
+        },
+        global: {
+          stubs: defaultStubs,
+        },
+      })
+
+      const box = wrapper.find('[data-testid="laposte-status-box"]')
+      expect(box.exists()).toBe(true)
+      expect(box.text()).toContain('Statut La Poste')
+      expect(box.text()).toContain('Votre courrier a été distribué.')
+      expect(box.text()).toContain('16/10/2026')
+    })
+
+    it.each([
+      [
+        'format_invalide',
+        'Format de numéro non reconnu par La Poste (11 à 15 caractères attendus).',
+      ],
+      [
+        'introuvable',
+        'Suivi non disponible pour le moment (envoi récent, de plus de 60 jours ou numéro à vérifier).',
+      ],
+      [
+        'indisponible',
+        'Service La Poste momentanément indisponible, réessayez plus tard.',
+      ],
+    ])('affiche le message pédagogique pour l’erreur %s', (codeErreur, expectedMessage) => {
+      const wrapper = mount(NotificationStep, {
+        props: {
+          suivi: makeSuivi('1A00915820380', {
+            laposte_est_final: true,
+            laposte_erreur: codeErreur,
+          }),
+          lettreInfoUrl: '/api/lettre-info/1',
+          constatationId: 1,
+        },
+        global: {
+          stubs: defaultStubs,
+        },
+      })
+
+      const errEl = wrapper.find('[data-testid="laposte-error"]')
+      expect(errEl.exists()).toBe(true)
+      expect(errEl.text()).toContain(expectedMessage)
+    })
+
+    it('déclenche actualiserSuiviLaPoste avec force: true au clic sur Actualiser', async () => {
+      const suiviStore = useSuiviStore()
+      const spy = vi.spyOn(suiviStore, 'actualiserSuiviLaPoste').mockResolvedValue({
+        laposte_statut_code: 'DI1',
+        laposte_statut_libelle: 'Distribué au destinataire',
+        laposte_est_final: true,
+        laposte_erreur: '',
+      })
+
+      const wrapper = mount(NotificationStep, {
+        props: {
+          suivi: makeSuivi('1A00915820380', {
+            laposte_est_final: true,
+          }),
+          lettreInfoUrl: '/api/lettre-info/1',
+          constatationId: 42,
+        },
+        global: {
+          stubs: defaultStubs,
+        },
+      })
+
+      const btn = wrapper.find('[data-testid="laposte-refresh-btn"]')
+      expect(btn.exists()).toBe(true)
+      await btn.trigger('click')
+      await flushPromises()
+
+      expect(spy).toHaveBeenCalledWith(42, { force: true })
+      expect(wrapper.find('[data-testid="laposte-status-info"]').text()).toContain(
+        'Distribué au destinataire'
+      )
+    })
+
+    it('ne contient pas de doublon de placeholder dans le select ar_statut et affiche l’aide contextuelle', async () => {
+      const suivi = makeSuivi('')
+      const wrapper = mount(NotificationStep, {
+        props: {
+          suivi,
+          lettreInfoUrl: '/api/lettre-info/1',
+          constatationId: 1,
+        },
+        global: {
+          stubs: defaultStubs,
+        },
+      })
+
+      const select = wrapper.findComponent({ name: 'DsfrSelect' })
+      const options = select.props('options') as Array<{ text: string; value: string }>
+      expect(options).toEqual([
+        { text: 'Distribué', value: 'distribue' },
+        { text: 'Refusé', value: 'refuse' },
+        { text: 'Non réclamé', value: 'non_reclame' },
+        { text: 'NPAI', value: 'npai' },
+      ])
+      expect(options.some((o) => o.value === '')).toBe(false)
+      expect(wrapper.find('[data-testid="ar-statut-hint"]').exists()).toBe(false)
+
+      const expectedHints: Record<string, string> = {
+        distribue:
+          'Remis au destinataire au 1er passage ou retiré au guichet (ne pas utiliser en cas de retour à la mairie)',
+        refuse: 'Le destinataire a refusé le pli lors de la présentation',
+        non_reclame:
+          'Pli avisé mais non retiré au bureau de poste dans le délai imparti (retourné à la mairie)',
+        npai: "N'habite pas à l'adresse indiquée, ou adresse incorrecte / incomplète",
+      }
+
+      for (const [statut, expectedHint] of Object.entries(expectedHints)) {
+        await wrapper.setProps({ suivi: makeSuivi('', { ar_statut: statut }) })
+        const hint = wrapper.find('[data-testid="ar-statut-hint"]')
+        expect(hint.exists()).toBe(true)
+        expect(hint.text()).toBe(expectedHint)
+      }
     })
   })
 })
