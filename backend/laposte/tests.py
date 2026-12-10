@@ -6,19 +6,19 @@ import requests
 
 from backend.constatations.models import Constatation
 from backend.laposte.client import (
-    ERREUR_FORMAT_INVALIDE,
-    ERREUR_INDISPONIBLE,
-    ERREUR_INTROUVABLE,
-    analyser_suivi_laposte,
-    interroger_api_laposte,
-    normaliser_numero_suivi,
-    synchroniser_suivi_laposte,
+    ERROR_INVALID_FORMAT,
+    ERROR_NOT_FOUND,
+    ERROR_UNAVAILABLE,
+    analyze_laposte_tracking,
+    fetch_laposte_tracking,
+    normalize_tracking_number,
+    sync_laposte_tracking,
 )
 from backend.unit_tests.factories import UserFactory
 
 
 @pytest.mark.parametrize(
-    "brut,attendu",
+    "raw,expected",
     [
         ("1A00915820380", "1A00915820380"),
         ("  1a 009 158 203 80  ", "1A00915820380"),
@@ -34,11 +34,11 @@ from backend.unit_tests.factories import UserFactory
         (None, None),
     ],
 )
-def test_normaliser_numero_suivi(brut, attendu):
-    assert normaliser_numero_suivi(brut) == attendu
+def test_normalize_tracking_number(raw, expected):
+    assert normalize_tracking_number(raw) == expected
 
 
-def test_analyser_suivi_laposte_di1_direct():
+def test_analyze_laposte_tracking_di1_direct():
     payload = {
         "shipment": {
             "entryDate": "2026-03-01T09:00:00+01:00",
@@ -57,18 +57,18 @@ def test_analyser_suivi_laposte_di1_direct():
             ],
         }
     }
-    res = analyser_suivi_laposte(payload)
+    res = analyze_laposte_tracking(payload)
     assert res["lettre_envoyee_date"] == datetime.date(2026, 3, 1)
     assert res["ar_presentation_date"] == datetime.date(2026, 3, 4)
     assert res["ar_statut"] == "distribue"
     assert res["ar_recu"] is True
-    assert res["est_final"] is True
-    assert res["statut_code"] == "DI1"
-    assert res["statut_libelle"] == "Votre courrier a été distribué."
-    assert res["statut_date"] is not None
+    assert res["is_final"] is True
+    assert res["status_code"] == "DI1"
+    assert res["status_label"] == "Votre courrier a été distribué."
+    assert res["status_date"] is not None
 
 
-def test_analyser_suivi_laposte_md3_ag1_di1():
+def test_analyze_laposte_tracking_md3_ag1_di1():
     payload = {
         "shipment": {
             "entryDate": "2026-03-01T09:00:00+01:00",
@@ -92,15 +92,15 @@ def test_analyser_suivi_laposte_md3_ag1_di1():
             ],
         }
     }
-    res = analyser_suivi_laposte(payload)
+    res = analyze_laposte_tracking(payload)
     assert res["ar_statut"] == "distribue"
     assert res["ar_recu"] is True
-    assert res["est_final"] is True
+    assert res["is_final"] is True
     assert res["ar_presentation_date"] == datetime.date(2026, 3, 8)
-    assert res["statut_code"] == "DI1"
+    assert res["status_code"] == "DI1"
 
 
-def test_analyser_suivi_laposte_md3_ag1_re1_di2_non_reclame():
+def test_analyze_laposte_tracking_md3_ag1_re1_di2_unclaimed():
     payload = {
         "shipment": {
             "entryDate": "2026-03-01T09:00:00+01:00",
@@ -128,15 +128,15 @@ def test_analyser_suivi_laposte_md3_ag1_re1_di2_non_reclame():
             ],
         }
     }
-    res = analyser_suivi_laposte(payload)
+    res = analyze_laposte_tracking(payload)
     assert res["ar_statut"] == "non_reclame"
     assert res["ar_recu"] is True
-    assert res["est_final"] is True
+    assert res["is_final"] is True
     assert res["ar_presentation_date"] == datetime.date(2026, 3, 3)
-    assert res["statut_code"] == "DI2"
+    assert res["status_code"] == "DI2"
 
 
-def test_analyser_suivi_laposte_re1_npai():
+def test_analyze_laposte_tracking_re1_npai():
     payload = {
         "shipment": {
             "event": [
@@ -153,15 +153,15 @@ def test_analyser_suivi_laposte_re1_npai():
             ],
         }
     }
-    res = analyser_suivi_laposte(payload)
+    res = analyze_laposte_tracking(payload)
     assert res["lettre_envoyee_date"] == datetime.date(2026, 3, 1)
     assert res["ar_statut"] == "npai"
     assert res["ar_recu"] is True
-    assert res["est_final"] is True
-    assert res["statut_code"] == "RE1"
+    assert res["is_final"] is True
+    assert res["status_code"] == "RE1"
 
 
-def test_analyser_suivi_laposte_re1_refuse():
+def test_analyze_laposte_tracking_re1_refused():
     payload = {
         "shipment": {
             "event": [
@@ -178,15 +178,15 @@ def test_analyser_suivi_laposte_re1_refuse():
             ],
         }
     }
-    res = analyser_suivi_laposte(payload)
+    res = analyze_laposte_tracking(payload)
     assert res["ar_statut"] == "refuse"
     assert res["ar_recu"] is True
-    assert res["est_final"] is True
+    assert res["is_final"] is True
     assert res["ar_presentation_date"] == datetime.date(2026, 3, 5)
-    assert res["statut_code"] == "RE1"
+    assert res["status_code"] == "RE1"
 
 
-def test_analyser_suivi_laposte_md3_ag1_en_cours():
+def test_analyze_laposte_tracking_md3_ag1_in_progress():
     payload = {
         "shipment": {
             "event": [
@@ -203,15 +203,15 @@ def test_analyser_suivi_laposte_md3_ag1_en_cours():
             ],
         }
     }
-    res = analyser_suivi_laposte(payload)
+    res = analyze_laposte_tracking(payload)
     assert res["ar_statut"] == ""
     assert res["ar_recu"] is False
-    assert res["est_final"] is False
+    assert res["is_final"] is False
     assert res["ar_presentation_date"] == datetime.date(2026, 3, 3)
-    assert res["statut_code"] == "AG1"
+    assert res["status_code"] == "AG1"
 
 
-def test_analyser_suivi_laposte_pb1_di1_et_code_inconnu():
+def test_analyze_laposte_tracking_pb1_di1_and_unknown_code():
     payload_pb1 = {
         "shipment": {
             "event": [
@@ -228,12 +228,12 @@ def test_analyser_suivi_laposte_pb1_di1_et_code_inconnu():
             ],
         }
     }
-    res_pb1 = analyser_suivi_laposte(payload_pb1)
+    res_pb1 = analyze_laposte_tracking(payload_pb1)
     assert res_pb1["ar_statut"] == "distribue"
     assert res_pb1["ar_recu"] is True
-    assert res_pb1["est_final"] is True
+    assert res_pb1["is_final"] is True
     assert res_pb1["ar_presentation_date"] == datetime.date(2026, 3, 5)
-    payload_inconnu = {
+    payload_unknown = {
         "shipment": {
             "event": [
                 {
@@ -244,84 +244,84 @@ def test_analyser_suivi_laposte_pb1_di1_et_code_inconnu():
             ],
         }
     }
-    res_inconnu = analyser_suivi_laposte(payload_inconnu)
-    assert res_inconnu["ar_statut"] == ""
-    assert res_inconnu["ar_recu"] is False
-    assert res_inconnu["est_final"] is False
-    assert res_inconnu["statut_code"] == "ZZ9"
-    assert res_inconnu["statut_libelle"] == "Événement interne informatif."
+    res_unknown = analyze_laposte_tracking(payload_unknown)
+    assert res_unknown["ar_statut"] == ""
+    assert res_unknown["ar_recu"] is False
+    assert res_unknown["is_final"] is False
+    assert res_unknown["status_code"] == "ZZ9"
+    assert res_unknown["status_label"] == "Événement interne informatif."
 
 
 @patch("backend.laposte.client.requests.get")
-def test_interroger_api_laposte_200_ok(mock_get):
+def test_fetch_laposte_tracking_200_ok(mock_get):
     mock_resp = MagicMock()
     mock_resp.status_code = 200
     mock_resp.json.return_value = {"returnCode": 200, "shipment": {"idShip": "1A00915820380"}}
     mock_get.return_value = mock_resp
-    payload, erreur = interroger_api_laposte("1A00915820380", api_key="secret-key")
-    assert erreur == ""
+    payload, error = fetch_laposte_tracking("1A00915820380", api_key="secret-key")
+    assert error == ""
     assert payload == {"returnCode": 200, "shipment": {"idShip": "1A00915820380"}}
     mock_get.assert_called_once()
 
 
 @patch("backend.laposte.client.requests.get")
-def test_interroger_api_laposte_200_return_code_104(mock_get):
+def test_fetch_laposte_tracking_200_return_code_104(mock_get):
     mock_resp = MagicMock()
     mock_resp.status_code = 200
     mock_resp.json.return_value = {"returnCode": 104, "returnMessage": "Not found"}
     mock_get.return_value = mock_resp
-    payload, erreur = interroger_api_laposte("1A00915820380", api_key="secret-key")
+    payload, error = fetch_laposte_tracking("1A00915820380", api_key="secret-key")
     assert payload is None
-    assert erreur == ERREUR_INTROUVABLE
+    assert error == ERROR_NOT_FOUND
 
 
 @patch("backend.laposte.client.requests.get")
-def test_interroger_api_laposte_400_et_404_et_504(mock_get):
+def test_fetch_laposte_tracking_400_404_504(mock_get):
     mock_resp = MagicMock()
     mock_resp.status_code = 400
     mock_get.return_value = mock_resp
-    assert interroger_api_laposte("1A00915820380", api_key="secret-key") == (
+    assert fetch_laposte_tracking("1A00915820380", api_key="secret-key") == (
         None,
-        ERREUR_FORMAT_INVALIDE,
+        ERROR_INVALID_FORMAT,
     )
     mock_resp.status_code = 404
-    assert interroger_api_laposte("1A00915820380", api_key="secret-key") == (
+    assert fetch_laposte_tracking("1A00915820380", api_key="secret-key") == (
         None,
-        ERREUR_INTROUVABLE,
+        ERROR_NOT_FOUND,
     )
     mock_resp.status_code = 504
-    assert interroger_api_laposte("1A00915820380", api_key="secret-key") == (
+    assert fetch_laposte_tracking("1A00915820380", api_key="secret-key") == (
         None,
-        ERREUR_INDISPONIBLE,
+        ERROR_UNAVAILABLE,
     )
 
 
 @patch("backend.laposte.client.requests.get")
-def test_interroger_api_laposte_timeout_et_request_exception(mock_get):
+def test_fetch_laposte_tracking_timeout_and_request_exception(mock_get):
     mock_get.side_effect = requests.Timeout("timeout")
-    assert interroger_api_laposte("1A00915820380", api_key="secret-key") == (
+    assert fetch_laposte_tracking("1A00915820380", api_key="secret-key") == (
         None,
-        ERREUR_INDISPONIBLE,
+        ERROR_UNAVAILABLE,
     )
     mock_get.side_effect = requests.RequestException("network error")
-    assert interroger_api_laposte("1A00915820380", api_key="secret-key") == (
+    assert fetch_laposte_tracking("1A00915820380", api_key="secret-key") == (
         None,
-        ERREUR_INDISPONIBLE,
+        ERROR_UNAVAILABLE,
     )
 
 
 @patch("backend.laposte.client.requests.get")
-def test_interroger_api_laposte_sans_cle_aucun_appel_http(mock_get, settings):
+def test_fetch_laposte_tracking_without_api_key_makes_no_http_call(mock_get, settings):
     settings.LAPOSTE_API_KEY = ""
-    payload, erreur = interroger_api_laposte("1A00915820380")
+    payload, error = fetch_laposte_tracking("1A00915820380")
     assert payload is None
-    assert erreur == ""
+    assert error == ""
     mock_get.assert_not_called()
 
 
 @pytest.mark.django_db
-@patch("backend.laposte.client.interroger_api_laposte")
-def test_synchroniser_suivi_laposte_remplit_champs_vides_sans_ecraser_manuel(mock_api, settings):
+@patch("backend.laposte.client.fetch_laposte_tracking")
+def test_sync_laposte_tracking_fills_empty_fields_without_overwriting_manual(mock_api, settings):
     settings.LAPOSTE_API_KEY = "test-key"
     user = UserFactory()
     constatation = Constatation.objects.create(user=user, commune="Lyon")
@@ -346,7 +346,7 @@ def test_synchroniser_suivi_laposte_remplit_champs_vides_sans_ecraser_manuel(moc
         },
         "",
     )
-    ok = synchroniser_suivi_laposte(suivi)
+    ok = sync_laposte_tracking(suivi)
     assert ok is True
     suivi.refresh_from_db()
     assert suivi.lettre_envoyee_date == datetime.date(2026, 2, 15)

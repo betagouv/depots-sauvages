@@ -42,10 +42,10 @@
               label-visible
               placeholder="ex. : 1A00915820380"
               maxlength="50"
-              @blur="onNumeroSuiviBlur"
+              @blur="onTrackingNumberBlur"
             />
             <div
-              v-if="hasNumeroSuivi"
+              v-if="hasTrackingNumber"
               class="fr-callout fr-mt-2w fr-mb-0 fr-p-2w"
               data-testid="laposte-status-box"
             >
@@ -111,11 +111,11 @@
               :options="arStatusOptions"
             />
             <p
-              v-if="arStatutHelpText"
+              v-if="arStatusHelpText"
               class="fr-hint-text fr-mt-1w fr-mb-0"
               data-testid="ar-statut-hint"
             >
-              {{ arStatutHelpText }}
+              {{ arStatusHelpText }}
             </p>
           </div>
           <div v-if="suivi.ar_statut && suivi.ar_statut !== 'npai'" class="fr-col-12 fr-col-md-6">
@@ -185,7 +185,7 @@ const props = defineProps<{
 
 const getSuiviStore = () => (getActivePinia() ? useSuiviStore() : null)
 const isRefreshingLaPoste = ref(false)
-const lastSyncedNumero = ref(props.suivi.numero_suivi_lettre?.trim() || '')
+const lastSyncedNumber = ref(props.suivi.numero_suivi_lettre?.trim() || '')
 
 const openUrl = (url: string) => {
   trackAndOpenLink('Procédures', 'Téléchargement_Lettre_Info', url)
@@ -195,7 +195,7 @@ defineEmits(['next-step'])
 
 const today = getTodayISOString()
 
-const hasNumeroSuivi = computed(() => Boolean(props.suivi.numero_suivi_lettre?.trim()))
+const hasTrackingNumber = computed(() => Boolean(props.suivi.numero_suivi_lettre?.trim()))
 const laPosteSuiviUrl = computed(() => buildLaPosteSuiviUrl(props.suivi.numero_suivi_lettre))
 
 const contradictoire = computed(() => calculateContradictoire(props.suivi.ar_presentation_date))
@@ -207,7 +207,7 @@ const arStatusOptions = [
   { text: 'NPAI', value: 'npai' },
 ]
 
-const AR_STATUT_HELP: Record<string, string> = {
+const AR_STATUS_HELP: Record<string, string> = {
   distribue:
     'Remis au destinataire au 1er passage ou retiré au guichet (ne pas utiliser en cas de retour à la mairie)',
   refuse: 'Le destinataire a refusé le pli lors de la présentation',
@@ -216,7 +216,7 @@ const AR_STATUT_HELP: Record<string, string> = {
   npai: "N'habite pas à l'adresse indiquée, ou adresse incorrecte / incomplète",
 }
 
-const arStatutHelpText = computed(() => AR_STATUT_HELP[props.suivi.ar_statut] || '')
+const arStatusHelpText = computed(() => AR_STATUS_HELP[props.suivi.ar_statut] || '')
 
 const LAPOSTE_ERROR_MESSAGES: Record<string, string> = {
   format_invalide:
@@ -267,7 +267,7 @@ const syncLaPoste = async (options?: { force?: boolean }) => {
   if (isRefreshingLaPoste.value) return
   isRefreshingLaPoste.value = true
   try {
-    const res = await suiviStore.actualiserSuiviLaPoste(props.constatationId, options)
+    const res = await suiviStore.refreshLaPosteTracking(props.constatationId, options)
     if (res && typeof res === 'object') {
       props.suivi.laposte_statut_code = res.laposte_statut_code ?? ''
       props.suivi.laposte_statut_libelle = res.laposte_statut_libelle ?? ''
@@ -291,7 +291,7 @@ const syncLaPoste = async (options?: { force?: boolean }) => {
         props.suivi.ar_presentation_date = res.ar_presentation_date
       }
     }
-    lastSyncedNumero.value = props.suivi.numero_suivi_lettre.trim()
+    lastSyncedNumber.value = props.suivi.numero_suivi_lettre.trim()
   } finally {
     isRefreshingLaPoste.value = false
   }
@@ -301,10 +301,16 @@ const onRefreshLaPoste = async () => {
   await syncLaPoste({ force: true })
 }
 
-const onNumeroSuiviBlur = async () => {
+const onTrackingNumberBlur = async () => {
   const suiviStore = getSuiviStore()
-  const numero = props.suivi.numero_suivi_lettre?.trim() || ''
-  if (!suiviStore || !numero || numero === lastSyncedNumero.value || !props.constatationId) return
+  const trackingNumber = props.suivi.numero_suivi_lettre?.trim() || ''
+  if (
+    !suiviStore ||
+    !trackingNumber ||
+    trackingNumber === lastSyncedNumber.value ||
+    !props.constatationId
+  )
+    return
   const key = String(props.constatationId)
   const numericId = Number(props.constatationId)
   if (!Number.isNaN(numericId) && suiviStore.procedures[key]) {

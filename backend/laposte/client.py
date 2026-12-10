@@ -9,22 +9,22 @@ from django.utils.dateparse import parse_date, parse_datetime
 
 logger = logging.getLogger(__name__)
 
-LAPOSTE_API_URL = "https://api.laposte.fr/suivi/v2/idships/{numero}"
+LAPOSTE_API_URL = "https://api.laposte.fr/suivi/v2/idships/{tracking_number}"
 LAPOSTE_DEFAULT_TIMEOUT = 5
 LAPOSTE_REPAIR_REGEX = re.compile(r"([0-9][A-Z0-9]{14})$")
 LAPOSTE_VALID_REGEX = re.compile(r"^[A-Z0-9]{11,15}$")
 
-ERREUR_FORMAT_INVALIDE = "format_invalide"
-ERREUR_INTROUVABLE = "introuvable"
-ERREUR_INDISPONIBLE = "indisponible"
+ERROR_INVALID_FORMAT = "format_invalide"
+ERROR_NOT_FOUND = "introuvable"
+ERROR_UNAVAILABLE = "indisponible"
 
 
-def parser_datetime(valeur):
-    if not valeur or not isinstance(valeur, str):
+def parse_datetime_value(value):
+    if not value or not isinstance(value, str):
         return None
-    dt = parse_datetime(valeur.strip())
+    dt = parse_datetime(value.strip())
     if dt is None:
-        parsed_date = parse_date(valeur.strip())
+        parsed_date = parse_date(value.strip())
         if parsed_date is None:
             return None
         dt = datetime(parsed_date.year, parsed_date.month, parsed_date.day)
@@ -33,38 +33,38 @@ def parser_datetime(valeur):
     return dt
 
 
-def parser_date(valeur):
-    if not valeur or not isinstance(valeur, str):
+def parse_date_value(value):
+    if not value or not isinstance(value, str):
         return None
-    dt = parser_datetime(valeur)
+    dt = parse_datetime_value(value)
     if dt is not None:
         return dt.date()
-    return parse_date(valeur.strip())
+    return parse_date(value.strip())
 
 
-def normaliser_numero_suivi(numero):
-    if not numero or not isinstance(numero, str):
+def normalize_tracking_number(tracking_number):
+    if not tracking_number or not isinstance(tracking_number, str):
         return None
-    nettoye = re.sub(r"[^A-Za-z0-9]", "", numero).upper()
-    if len(nettoye) > 15:
-        correspondance = LAPOSTE_REPAIR_REGEX.search(nettoye)
-        if correspondance:
-            nettoye = correspondance.group(1)
-    if LAPOSTE_VALID_REGEX.match(nettoye):
-        return nettoye
+    cleaned = re.sub(r"[^A-Za-z0-9]", "", tracking_number).upper()
+    if len(cleaned) > 15:
+        match = LAPOSTE_REPAIR_REGEX.search(cleaned)
+        if match:
+            cleaned = match.group(1)
+    if LAPOSTE_VALID_REGEX.match(cleaned):
+        return cleaned
     return None
 
 
-def interroger_api_laposte(numero, api_key=None, timeout=LAPOSTE_DEFAULT_TIMEOUT):
-    cle = api_key if api_key is not None else getattr(settings, "LAPOSTE_API_KEY", "")
-    if not cle:
+def fetch_laposte_tracking(tracking_number, api_key=None, timeout=LAPOSTE_DEFAULT_TIMEOUT):
+    key = api_key if api_key is not None else getattr(settings, "LAPOSTE_API_KEY", "")
+    if not key:
         return None, ""
-    numero_normalise = normaliser_numero_suivi(numero)
-    if not numero_normalise:
-        return None, ERREUR_FORMAT_INVALIDE
-    url = LAPOSTE_API_URL.format(numero=numero_normalise)
+    normalized_number = normalize_tracking_number(tracking_number)
+    if not normalized_number:
+        return None, ERROR_INVALID_FORMAT
+    url = LAPOSTE_API_URL.format(tracking_number=normalized_number)
     headers = {
-        "X-Okapi-Key": cle,
+        "X-Okapi-Key": key,
         "Accept": "application/json",
     }
     try:
@@ -75,127 +75,125 @@ def interroger_api_laposte(numero, api_key=None, timeout=LAPOSTE_DEFAULT_TIMEOUT
             timeout=timeout,
         )
     except requests.RequestException as exc:
-        logger.warning(
-            "Erreur réseau lors de l'appel API La Poste (%s) : %s", numero_normalise, exc
-        )
-        return None, ERREUR_INDISPONIBLE
+        logger.warning("Network error while calling La Poste API (%s): %s", normalized_number, exc)
+        return None, ERROR_UNAVAILABLE
     if response.status_code == 200:
         try:
             payload = response.json()
         except ValueError:
-            logger.warning("Réponse JSON invalide de l'API La Poste (%s)", numero_normalise)
-            return None, ERREUR_INDISPONIBLE
+            logger.warning("Invalid JSON response from La Poste API (%s)", normalized_number)
+            return None, ERROR_UNAVAILABLE
         if payload.get("returnCode") == 104:
-            return None, ERREUR_INTROUVABLE
+            return None, ERROR_NOT_FOUND
         return payload, ""
     if response.status_code == 400:
-        return None, ERREUR_FORMAT_INVALIDE
+        return None, ERROR_INVALID_FORMAT
     if response.status_code == 404:
-        return None, ERREUR_INTROUVABLE
+        return None, ERROR_NOT_FOUND
     logger.warning(
-        "Statut HTTP inattendu %s de l'API La Poste (%s)",
+        "Unexpected HTTP status %s from La Poste API (%s)",
         response.status_code,
-        numero_normalise,
+        normalized_number,
     )
-    return None, ERREUR_INDISPONIBLE
+    return None, ERROR_UNAVAILABLE
 
 
-def analyser_suivi_laposte(payload):
+def analyze_laposte_tracking(payload):
     shipment = payload.get("shipment") or {}
     events = list(shipment.get("event") or [])
-    events_indexes = [
-        (idx, parser_datetime(ev.get("date")), ev)
+    events_indexed = [
+        (idx, parse_datetime_value(ev.get("date")), ev)
         for idx, ev in enumerate(events)
         if isinstance(ev, dict)
     ]
     min_dt = timezone.make_aware(datetime.min.replace(year=1900), timezone.get_current_timezone())
-    events_tries = sorted(
-        events_indexes,
+    sorted_events = sorted(
+        events_indexed,
         key=lambda item: (item[1] or min_dt, item[0]),
     )
-    lettre_envoyee_date = parser_date(shipment.get("entryDate"))
-    delivery_date = parser_date(shipment.get("deliveryDate"))
+    lettre_envoyee_date = parse_date_value(shipment.get("entryDate"))
+    delivery_date = parse_date_value(shipment.get("deliveryDate"))
     ar_statut = ""
     ar_recu = False
     ar_presentation_date = None
-    est_final = False
-    premiere_date_md3 = None
-    statut_code = ""
-    statut_libelle = ""
-    statut_date = None
-    for _, event_dt, event in events_tries:
+    is_final = False
+    first_md3_date = None
+    status_code = ""
+    status_label = ""
+    status_date = None
+    for _, event_dt, event in sorted_events:
         code = (event.get("code") or "").strip().upper()
-        libelle = (event.get("label") or "").strip()
-        event_date = event_dt.date() if event_dt else parser_date(event.get("date"))
+        label = (event.get("label") or "").strip()
+        event_date = event_dt.date() if event_dt else parse_date_value(event.get("date"))
         if code:
-            statut_code = code
-        if libelle:
-            statut_libelle = libelle
+            status_code = code
+        if label:
+            status_label = label
         if event_dt is not None:
-            statut_date = event_dt
+            status_date = event_dt
         if code == "PC1" and lettre_envoyee_date is None and event_date is not None:
             lettre_envoyee_date = event_date
-        elif code == "MD3" and premiere_date_md3 is None and event_date is not None:
-            premiere_date_md3 = event_date
+        elif code == "MD3" and first_md3_date is None and event_date is not None:
+            first_md3_date = event_date
         elif code == "DI1":
             ar_statut = "distribue"
             ar_recu = True
             ar_presentation_date = delivery_date or event_date
-            est_final = True
+            is_final = True
         elif code == "RE1":
-            libelle_lower = libelle.lower()
-            if "pas été retiré" in libelle_lower:
+            label_lower = label.lower()
+            if "pas été retiré" in label_lower:
                 ar_statut = "non_reclame"
-                ar_presentation_date = premiere_date_md3 or ar_presentation_date
-            elif "adresse indiquée était incorrecte ou incomplète" in libelle_lower:
+                ar_presentation_date = first_md3_date or ar_presentation_date
+            elif "adresse indiquée était incorrecte ou incomplète" in label_lower:
                 ar_statut = "npai"
-            elif "refus du destinataire" in libelle_lower:
+            elif "refus du destinataire" in label_lower:
                 ar_statut = "refuse"
-                ar_presentation_date = event_date or premiere_date_md3
+                ar_presentation_date = event_date or first_md3_date
             ar_recu = True
-            est_final = True
+            is_final = True
         elif code == "DI2":
             ar_recu = True
-            est_final = True
-    if not est_final and premiere_date_md3 is not None and ar_presentation_date is None:
-        ar_presentation_date = premiere_date_md3
+            is_final = True
+    if not is_final and first_md3_date is not None and ar_presentation_date is None:
+        ar_presentation_date = first_md3_date
     return {
         "lettre_envoyee_date": lettre_envoyee_date,
         "ar_presentation_date": ar_presentation_date,
         "ar_statut": ar_statut,
         "ar_recu": ar_recu,
-        "est_final": est_final,
-        "statut_code": statut_code,
-        "statut_libelle": statut_libelle,
-        "statut_date": statut_date,
+        "is_final": is_final,
+        "status_code": status_code,
+        "status_label": status_label,
+        "status_date": status_date,
     }
 
 
-def synchroniser_suivi_laposte(suivi, force=False):
+def sync_laposte_tracking(suivi, force=False):
     api_key = getattr(settings, "LAPOSTE_API_KEY", "")
     if not api_key:
         return False
-    numero = (getattr(suivi, "numero_suivi_lettre", "") or "").strip()
-    if not numero:
+    tracking_number = (getattr(suivi, "numero_suivi_lettre", "") or "").strip()
+    if not tracking_number:
         return False
     if not force and suivi.laposte_est_final:
         return False
-    payload, erreur = interroger_api_laposte(numero, api_key=api_key)
+    payload, error = fetch_laposte_tracking(tracking_number, api_key=api_key)
     suivi.laposte_derniere_synchro = timezone.now()
-    suivi.laposte_erreur = erreur
-    if payload and not erreur:
-        resultat = analyser_suivi_laposte(payload)
-        suivi.laposte_statut_code = resultat["statut_code"]
-        suivi.laposte_statut_libelle = resultat["statut_libelle"]
-        suivi.laposte_statut_date = resultat["statut_date"]
-        suivi.laposte_est_final = resultat["est_final"]
-        if not suivi.lettre_envoyee_date and resultat["lettre_envoyee_date"]:
-            suivi.lettre_envoyee_date = resultat["lettre_envoyee_date"]
-        if not suivi.ar_presentation_date and resultat["ar_presentation_date"]:
-            suivi.ar_presentation_date = resultat["ar_presentation_date"]
-        if not suivi.ar_statut and resultat["ar_statut"]:
-            suivi.ar_statut = resultat["ar_statut"]
-        if not suivi.ar_recu and resultat["ar_recu"]:
+    suivi.laposte_erreur = error
+    if payload and not error:
+        result = analyze_laposte_tracking(payload)
+        suivi.laposte_statut_code = result["status_code"]
+        suivi.laposte_statut_libelle = result["status_label"]
+        suivi.laposte_statut_date = result["status_date"]
+        suivi.laposte_est_final = result["is_final"]
+        if not suivi.lettre_envoyee_date and result["lettre_envoyee_date"]:
+            suivi.lettre_envoyee_date = result["lettre_envoyee_date"]
+        if not suivi.ar_presentation_date and result["ar_presentation_date"]:
+            suivi.ar_presentation_date = result["ar_presentation_date"]
+        if not suivi.ar_statut and result["ar_statut"]:
+            suivi.ar_statut = result["ar_statut"]
+        if not suivi.ar_recu and result["ar_recu"]:
             suivi.ar_recu = True
     suivi.save()
-    return not bool(erreur)
+    return not bool(error)

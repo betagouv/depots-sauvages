@@ -49,7 +49,7 @@ export interface SuiviProcedure {
   modified?: string | null
   updated_by_name?: string | null
 
-  // Suivi automatique La Poste (lecture seule)
+  // Automatic La Poste tracking (read-only)
   laposte_statut_code?: string
   laposte_statut_libelle?: string
   laposte_statut_date?: string | null
@@ -383,7 +383,7 @@ export const useSuiviStore = defineStore('suiviProcedure', () => {
     }
   }
 
-  const actualiserSuiviLaPoste = async (
+  const refreshLaPosteTracking = async (
     constatationId: string | number,
     options?: { force?: boolean }
   ): Promise<Partial<SuiviProcedure> | null> => {
@@ -413,7 +413,7 @@ export const useSuiviStore = defineStore('suiviProcedure', () => {
             current.laposte_derniere_synchro = res.laposte_derniere_synchro ?? null
             current.laposte_erreur = res.laposte_erreur ?? ''
 
-            // Fusionner les champs métier complétés sans écraser les saisies en cours non vides
+            // Merge populated business fields without overwriting non-empty user inputs
             if (!current.lettre_envoyee && res.lettre_envoyee) {
               current.lettre_envoyee = true
             }
@@ -440,7 +440,7 @@ export const useSuiviStore = defineStore('suiviProcedure', () => {
         }
         return res
       } catch (e) {
-        console.error('Erreur lors de la synchronisation La Poste:', e)
+        console.error('Error while refreshing La Poste tracking:', e)
         return null
       } finally {
         isRefreshingLaPoste.value = false
@@ -473,6 +473,6 @@ export const useSuiviStore = defineStore('suiviProcedure', () => {
     saveSuivi,
     forceSave,
     resolveConflictReload,
-    actualiserSuiviLaPoste,
+    refreshLaPosteTracking,
   }
 })

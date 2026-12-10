@@ -282,8 +282,8 @@ def test_suivi_procedure_optimistic_locking(client):
 
 
 @pytest.mark.django_db
-@patch("backend.procedures.views.synchroniser_suivi_laposte")
-def test_actualiser_suivi_laposte_permissions(mock_sync, client):
+@patch("backend.procedures.views.sync_laposte_tracking")
+def test_refresh_laposte_tracking_permissions(mock_sync, client):
     team_a = Team.objects.create(name="Team LP A", siret="33333333333333", siren="333333333")
     team_b = Team.objects.create(name="Team LP B", siret="44444444444444", siren="444444444")
     owner = UserFactory(team=team_a)
@@ -293,7 +293,7 @@ def test_actualiser_suivi_laposte_permissions(mock_sync, client):
     constatation = Constatation.objects.create(
         user=owner, team=team_a, commune="Nantes", is_draft=False
     )
-    url = reverse("suivi-procedure-actualiser-suivi-laposte", args=[constatation.id])
+    url = reverse("suivi-procedure-refresh-laposte-tracking", args=[constatation.id])
     res_anon = client.post(url)
     assert res_anon.status_code in [status.HTTP_401_UNAUTHORIZED, status.HTTP_403_FORBIDDEN]
     client.force_login(outsider)
@@ -313,8 +313,8 @@ def test_actualiser_suivi_laposte_permissions(mock_sync, client):
 
 
 @pytest.mark.django_db
-@patch("backend.laposte.client.interroger_api_laposte")
-def test_actualiser_suivi_laposte_mise_a_jour_et_serialisation(mock_api, client, settings):
+@patch("backend.laposte.client.fetch_laposte_tracking")
+def test_refresh_laposte_tracking_update_and_serialization(mock_api, client, settings):
     settings.LAPOSTE_API_KEY = "test-key"
     owner = UserFactory()
     client.force_login(owner)
@@ -338,7 +338,7 @@ def test_actualiser_suivi_laposte_mise_a_jour_et_serialisation(mock_api, client,
         },
         "",
     )
-    url = reverse("suivi-procedure-actualiser-suivi-laposte", args=[constatation.id])
+    url = reverse("suivi-procedure-refresh-laposte-tracking", args=[constatation.id])
     res = client.post(url)
     assert res.status_code == status.HTTP_200_OK
     assert res.data["laposte_statut_code"] == "DI1"
@@ -365,8 +365,8 @@ def test_actualiser_suivi_laposte_mise_a_jour_et_serialisation(mock_api, client,
 
 
 @pytest.mark.django_db
-@patch("backend.procedures.views.synchroniser_suivi_laposte")
-def test_actualiser_suivi_laposte_anti_spam_et_force(mock_sync, client):
+@patch("backend.procedures.views.sync_laposte_tracking")
+def test_refresh_laposte_tracking_throttling_and_force(mock_sync, client):
     owner = UserFactory()
     client.force_login(owner)
     constatation = Constatation.objects.create(user=owner, commune="Toulouse")
@@ -374,7 +374,7 @@ def test_actualiser_suivi_laposte_anti_spam_et_force(mock_sync, client):
     suivi.numero_suivi_lettre = "1A00915820380"
     suivi.laposte_derniere_synchro = timezone.now() - datetime.timedelta(seconds=10)
     suivi.save()
-    url = reverse("suivi-procedure-actualiser-suivi-laposte", args=[constatation.id])
+    url = reverse("suivi-procedure-refresh-laposte-tracking", args=[constatation.id])
     res_throttled = client.post(url)
     assert res_throttled.status_code == status.HTTP_200_OK
     mock_sync.assert_not_called()

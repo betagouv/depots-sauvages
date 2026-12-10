@@ -56,7 +56,7 @@ describe('Notification.vue & Suivi La Poste', () => {
 
   describe('Composant Notification', () => {
     const makeSuivi = (
-      numeroSuivi = '',
+      trackingNumber = '',
       overrides: Partial<SuiviProcedure> = {}
     ): SuiviProcedure => ({
       etape_en_cours: 2,
@@ -65,7 +65,7 @@ describe('Notification.vue & Suivi La Poste', () => {
       lettre_signe: true,
       lettre_envoyee: true,
       lettre_envoyee_date: '2026-10-14',
-      numero_suivi_lettre: numeroSuivi,
+      numero_suivi_lettre: trackingNumber,
       copie_archives: false,
       ar_recu: false,
       ar_statut: '',
@@ -213,12 +213,12 @@ describe('Notification.vue & Suivi La Poste', () => {
         'indisponible',
         'Service La Poste momentanément indisponible, réessayez plus tard.',
       ],
-    ])('affiche le message pédagogique pour l’erreur %s', (codeErreur, expectedMessage) => {
+    ])('affiche le message pédagogique pour l’erreur %s', (errorCode, expectedMessage) => {
       const wrapper = mount(NotificationStep, {
         props: {
           suivi: makeSuivi('1A00915820380', {
             laposte_est_final: true,
-            laposte_erreur: codeErreur,
+            laposte_erreur: errorCode,
           }),
           lettreInfoUrl: '/api/lettre-info/1',
           constatationId: 1,
@@ -233,9 +233,9 @@ describe('Notification.vue & Suivi La Poste', () => {
       expect(errEl.text()).toContain(expectedMessage)
     })
 
-    it('déclenche actualiserSuiviLaPoste avec force: true au clic sur Actualiser', async () => {
+    it('déclenche refreshLaPosteTracking avec force: true au clic sur Actualiser', async () => {
       const suiviStore = useSuiviStore()
-      const spy = vi.spyOn(suiviStore, 'actualiserSuiviLaPoste').mockResolvedValue({
+      const spy = vi.spyOn(suiviStore, 'refreshLaPosteTracking').mockResolvedValue({
         laposte_statut_code: 'DI1',
         laposte_statut_libelle: 'Distribué au destinataire',
         laposte_est_final: true,

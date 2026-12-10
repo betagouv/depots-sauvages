@@ -9,7 +9,7 @@ from rest_framework.response import Response
 from backend.constatations.concurrency import check_optimistic_lock
 from backend.constatations.models import Constatation
 from backend.constatations.views import get_user_constatations_queryset
-from backend.laposte.client import synchroniser_suivi_laposte
+from backend.laposte.client import sync_laposte_tracking
 from backend.procedures.models import SuiviProcedure
 from backend.procedures.serializers import SuiviProcedureSerializer, SuiviProcedureStaffSerializer
 
@@ -74,7 +74,7 @@ class SuiviProcedureViewSet(
         serializer.save(updated_by=self.request.user)
 
     @action(detail=True, methods=["post"], url_path="actualiser-suivi-laposte")
-    def actualiser_suivi_laposte(self, request, *args, **kwargs):
+    def refresh_laposte_tracking(self, request, *args, **kwargs):
         instance = self.get_object()
         raw_force = request.data.get("force")
         if isinstance(raw_force, str):
@@ -88,5 +88,5 @@ class SuiviProcedureViewSet(
             and timezone.now() - instance.laposte_derniere_synchro < timedelta(seconds=30)
         ):
             return Response(self.get_serializer(instance).data)
-        synchroniser_suivi_laposte(instance, force=force)
+        sync_laposte_tracking(instance, force=force)
         return Response(self.get_serializer(instance).data)
