@@ -52,6 +52,7 @@ INSTALLED_APPS = [
     "backend.proconnect",
     "backend.sentry",
     "backend.chatbot",
+    "backend.laposte",
 ]
 
 TRACKMAN_DATABASE_ALIAS = "stats_db"
@@ -256,6 +257,7 @@ PROCONNECT_ACCESS_RESTRICTIONS_ENABLED = True
 
 # External Services APIs
 RECHERCHE_ENTREPRISES_API_URL = "https://recherche-entreprises.api.gouv.fr"
+LAPOSTE_API_KEY = ""
 
 # Admin configuration
 ENABLE_ADMIN = True

@@ -4,6 +4,8 @@ from django.utils import timezone
 from model_utils import FieldTracker
 from model_utils.models import TimeStampedModel
 
+from backend.laposte.models import SuiviLaPosteMixin
+
 
 class SuiviProcedureBaseModel(TimeStampedModel):
     etape_en_cours = models.PositiveSmallIntegerField(default=1, verbose_name="Étape active")
@@ -80,7 +82,7 @@ class SuiviProcedureBaseModel(TimeStampedModel):
         return f"Suivi {getattr(self, 'constatation_id', None) or self.id}"
 
 
-class SuiviProcedure(SuiviProcedureBaseModel):
+class SuiviProcedure(SuiviLaPosteMixin, SuiviProcedureBaseModel):
     constatation = models.OneToOneField(
         "constatations.Constatation",
         on_delete=models.CASCADE,
