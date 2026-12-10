@@ -1,9 +1,11 @@
 import datetime
+from unittest.mock import patch
 
 import pytest
 from django.contrib.admin.sites import site
 from django.test import RequestFactory
 from django.urls import reverse
+from django.utils import timezone
 from rest_framework import status
 
 from backend.constatations.models import Constatation
@@ -277,3 +279,109 @@ def test_suivi_procedure_optimistic_locking(client):
     suivi.refresh_from_db()
     assert suivi.lettre_signe is True
     assert suivi.updated_by == bob
+
+
+@pytest.mark.django_db
+@patch("backend.procedures.views.synchroniser_suivi_laposte")
+def test_actualiser_suivi_laposte_permissions(mock_sync, client):
+    team_a = Team.objects.create(name="Team LP A", siret="33333333333333", siren="333333333")
+    team_b = Team.objects.create(name="Team LP B", siret="44444444444444", siren="444444444")
+    owner = UserFactory(team=team_a)
+    teammate = UserFactory(team=team_a)
+    outsider = UserFactory(team=team_b)
+    staff_user = UserFactory(is_staff=True)
+    constatation = Constatation.objects.create(
+        user=owner, team=team_a, commune="Nantes", is_draft=False
+    )
+    url = reverse("suivi-procedure-actualiser-suivi-laposte", args=[constatation.id])
+    res_anon = client.post(url)
+    assert res_anon.status_code in [status.HTTP_401_UNAUTHORIZED, status.HTTP_403_FORBIDDEN]
+    client.force_login(outsider)
+    res_outsider = client.post(url)
+    assert res_outsider.status_code == status.HTTP_404_NOT_FOUND
+    mock_sync.assert_not_called()
+    client.force_login(owner)
+    res_owner = client.post(url)
+    assert res_owner.status_code == status.HTTP_200_OK
+    client.force_login(teammate)
+    res_teammate = client.post(url)
+    assert res_teammate.status_code == status.HTTP_200_OK
+    client.force_login(staff_user)
+    res_staff = client.post(url)
+    assert res_staff.status_code == status.HTTP_200_OK
+    assert mock_sync.call_count == 3
+
+
+@pytest.mark.django_db
+@patch("backend.laposte.client.interroger_api_laposte")
+def test_actualiser_suivi_laposte_mise_a_jour_et_serialisation(mock_api, client, settings):
+    settings.LAPOSTE_API_KEY = "test-key"
+    owner = UserFactory()
+    client.force_login(owner)
+    constatation = Constatation.objects.create(user=owner, commune="Bordeaux")
+    suivi = constatation.suivi_procedure
+    suivi.numero_suivi_lettre = "1A00915820380"
+    suivi.save()
+    mock_api.return_value = (
+        {
+            "shipment": {
+                "entryDate": "2026-03-01T09:00:00+01:00",
+                "deliveryDate": "2026-03-04T11:30:00+01:00",
+                "event": [
+                    {
+                        "code": "DI1",
+                        "label": "Votre courrier a été distribué.",
+                        "date": "2026-03-04T11:30:00+01:00",
+                    }
+                ],
+            }
+        },
+        "",
+    )
+    url = reverse("suivi-procedure-actualiser-suivi-laposte", args=[constatation.id])
+    res = client.post(url)
+    assert res.status_code == status.HTTP_200_OK
+    assert res.data["laposte_statut_code"] == "DI1"
+    assert res.data["laposte_statut_libelle"] == "Votre courrier a été distribué."
+    assert res.data["laposte_est_final"] is True
+    assert res.data["laposte_erreur"] == ""
+    assert res.data["laposte_derniere_synchro"] is not None
+    assert res.data["ar_statut"] == "distribue"
+    assert res.data["ar_recu"] is True
+    assert res.data["ar_presentation_date"] == "2026-03-04"
+    assert res.data["lettre_envoyee_date"] == "2026-03-01"
+    suivi.refresh_from_db()
+    assert suivi.laposte_statut_code == "DI1"
+    detail_url = reverse("suivi-procedure-detail", args=[constatation.id])
+    res_patch = client.patch(
+        detail_url,
+        {"laposte_statut_code": "HACK", "laposte_erreur": "fake"},
+        content_type="application/json",
+    )
+    assert res_patch.status_code == status.HTTP_200_OK
+    suivi.refresh_from_db()
+    assert suivi.laposte_statut_code == "DI1"
+    assert suivi.laposte_erreur == ""
+
+
+@pytest.mark.django_db
+@patch("backend.procedures.views.synchroniser_suivi_laposte")
+def test_actualiser_suivi_laposte_anti_spam_et_force(mock_sync, client):
+    owner = UserFactory()
+    client.force_login(owner)
+    constatation = Constatation.objects.create(user=owner, commune="Toulouse")
+    suivi = constatation.suivi_procedure
+    suivi.numero_suivi_lettre = "1A00915820380"
+    suivi.laposte_derniere_synchro = timezone.now() - datetime.timedelta(seconds=10)
+    suivi.save()
+    url = reverse("suivi-procedure-actualiser-suivi-laposte", args=[constatation.id])
+    res_throttled = client.post(url)
+    assert res_throttled.status_code == status.HTTP_200_OK
+    mock_sync.assert_not_called()
+    res_force_body = client.post(url, {"force": True}, content_type="application/json")
+    assert res_force_body.status_code == status.HTTP_200_OK
+    mock_sync.assert_called_once_with(suivi, force=True)
+    mock_sync.reset_mock()
+    res_force_query = client.post(f"{url}?force=true")
+    assert res_force_query.status_code == status.HTTP_200_OK
+    mock_sync.assert_called_once_with(suivi, force=True)
