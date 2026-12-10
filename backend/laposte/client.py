@@ -1,7 +1,6 @@
 import logging
 import re
-from datetime import date, datetime
-from typing import Any
+from datetime import datetime
 
 import requests
 from django.conf import settings
@@ -20,7 +19,7 @@ ERREUR_INTROUVABLE = "introuvable"
 ERREUR_INDISPONIBLE = "indisponible"
 
 
-def _parser_datetime(valeur: str | None) -> datetime | None:
+def parser_datetime(valeur):
     if not valeur or not isinstance(valeur, str):
         return None
     dt = parse_datetime(valeur.strip())
@@ -34,16 +33,16 @@ def _parser_datetime(valeur: str | None) -> datetime | None:
     return dt
 
 
-def _parser_date(valeur: str | None) -> date | None:
+def parser_date(valeur):
     if not valeur or not isinstance(valeur, str):
         return None
-    dt = _parser_datetime(valeur)
+    dt = parser_datetime(valeur)
     if dt is not None:
         return dt.date()
     return parse_date(valeur.strip())
 
 
-def normaliser_numero_suivi(numero: str) -> str | None:
+def normaliser_numero_suivi(numero):
     if not numero or not isinstance(numero, str):
         return None
     nettoye = re.sub(r"[^A-Za-z0-9]", "", numero).upper()
@@ -56,11 +55,7 @@ def normaliser_numero_suivi(numero: str) -> str | None:
     return None
 
 
-def interroger_api_laposte(
-    numero: str,
-    api_key: str | None = None,
-    timeout: int = LAPOSTE_DEFAULT_TIMEOUT,
-) -> tuple[dict[str, Any] | None, str]:
+def interroger_api_laposte(numero, api_key=None, timeout=LAPOSTE_DEFAULT_TIMEOUT):
     cle = api_key if api_key is not None else getattr(settings, "LAPOSTE_API_KEY", "")
     if not cle:
         return None, ""
@@ -105,11 +100,11 @@ def interroger_api_laposte(
     return None, ERREUR_INDISPONIBLE
 
 
-def analyser_suivi_laposte(payload: dict[str, Any]) -> dict[str, Any]:
+def analyser_suivi_laposte(payload):
     shipment = payload.get("shipment") or {}
     events = list(shipment.get("event") or [])
     events_indexes = [
-        (idx, _parser_datetime(ev.get("date")), ev)
+        (idx, parser_datetime(ev.get("date")), ev)
         for idx, ev in enumerate(events)
         if isinstance(ev, dict)
     ]
@@ -118,8 +113,8 @@ def analyser_suivi_laposte(payload: dict[str, Any]) -> dict[str, Any]:
         events_indexes,
         key=lambda item: (item[1] or min_dt, item[0]),
     )
-    lettre_envoyee_date = _parser_date(shipment.get("entryDate"))
-    delivery_date = _parser_date(shipment.get("deliveryDate"))
+    lettre_envoyee_date = parser_date(shipment.get("entryDate"))
+    delivery_date = parser_date(shipment.get("deliveryDate"))
     ar_statut = ""
     ar_recu = False
     ar_presentation_date = None
@@ -131,7 +126,7 @@ def analyser_suivi_laposte(payload: dict[str, Any]) -> dict[str, Any]:
     for _, event_dt, event in events_tries:
         code = (event.get("code") or "").strip().upper()
         libelle = (event.get("label") or "").strip()
-        event_date = event_dt.date() if event_dt else _parser_date(event.get("date"))
+        event_date = event_dt.date() if event_dt else parser_date(event.get("date"))
         if code:
             statut_code = code
         if libelle:
@@ -176,7 +171,7 @@ def analyser_suivi_laposte(payload: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def synchroniser_suivi_laposte(suivi, force: bool = False) -> bool:
+def synchroniser_suivi_laposte(suivi, force=False):
     api_key = getattr(settings, "LAPOSTE_API_KEY", "")
     if not api_key:
         return False
