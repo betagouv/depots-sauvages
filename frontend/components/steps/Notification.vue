@@ -44,55 +44,6 @@
               maxlength="50"
               @blur="onTrackingNumberBlur"
             />
-            <div
-              v-if="hasTrackingNumber"
-              class="fr-callout fr-mt-2w fr-mb-0 fr-p-2w"
-              data-testid="laposte-status-box"
-            >
-              <div class="fr-grid-row fr-grid-row--middle fr-grid-row--gutters">
-                <div class="fr-col">
-                  <span class="fr-text--xs fr-text--bold fr-mb-0">Statut La Poste</span>
-                </div>
-                <div class="fr-col-auto">
-                  <button
-                    type="button"
-                    class="fr-btn fr-btn--tertiary-no-outline fr-btn--sm fr-icon-refresh-line fr-btn--icon-left"
-                    :disabled="disabled || isRefreshingLaPoste"
-                    data-testid="laposte-refresh-btn"
-                    @click="onRefreshLaPoste"
-                  >
-                    {{ isRefreshingLaPoste ? 'Actualisation…' : 'Actualiser' }}
-                  </button>
-                </div>
-              </div>
-              <div v-if="laPosteErrorMessage" class="fr-mt-1w" data-testid="laposte-error">
-                <p class="fr-badge fr-badge--sm fr-badge--warning fr-mb-1v">Suivi indisponible</p>
-                <p class="fr-text--xs fr-mb-0">{{ laPosteErrorMessage }}</p>
-              </div>
-              <div v-else-if="suivi.laposte_statut_libelle" class="fr-mt-1w" data-testid="laposte-status-info">
-                <p class="fr-badge fr-badge--sm fr-mb-1v" :class="laPosteBadgeClass">
-                  {{ laPosteBadgeLabel }}
-                </p>
-                <p class="fr-text--xs fr-mb-0">{{ suivi.laposte_statut_libelle }}</p>
-                <p v-if="laPosteDateLabel" class="fr-hint-text fr-mt-1v fr-mb-0">
-                  Mis à jour le {{ laPosteDateLabel }}
-                </p>
-                <p
-                  v-if="laPosteUpdatedMessage"
-                  class="fr-text--xs fr-text-mention--grey fr-mt-1w fr-mb-0"
-                  data-testid="laposte-updated-info"
-                >
-                  <span class="fr-icon-information-line fr-icon--sm fr-mr-1v" aria-hidden="true" />
-                  {{ laPosteUpdatedMessage }}
-                </p>
-              </div>
-              <p v-else-if="isRefreshingLaPoste" class="fr-hint-text fr-mt-1w fr-mb-0">
-                Récupération du statut auprès de La Poste…
-              </p>
-              <p v-else class="fr-hint-text fr-mt-1w fr-mb-0">
-                Aucun statut récupéré pour le moment.
-              </p>
-            </div>
             <a
               v-if="laPosteSuiviUrl"
               :href="laPosteSuiviUrl"
@@ -109,6 +60,55 @@
       </template>
 
       <template #extra-ar_recu>
+        <div
+          v-if="hasTrackingNumber"
+          class="fr-callout fr-mb-3w fr-p-2w"
+          data-testid="laposte-status-box"
+        >
+          <div class="fr-grid-row fr-grid-row--middle fr-grid-row--gutters">
+            <div class="fr-col">
+              <span class="fr-text--xs fr-text--bold fr-mb-0">Statut La Poste</span>
+            </div>
+            <div class="fr-col-auto">
+              <button
+                type="button"
+                class="fr-btn fr-btn--tertiary-no-outline fr-btn--sm fr-icon-refresh-line fr-btn--icon-left"
+                :disabled="disabled || isRefreshingLaPoste"
+                data-testid="laposte-refresh-btn"
+                @click="onRefreshLaPoste"
+              >
+                {{ isRefreshingLaPoste ? 'Actualisation…' : 'Actualiser' }}
+              </button>
+            </div>
+          </div>
+          <div v-if="laPosteErrorMessage" class="fr-mt-1w" data-testid="laposte-error">
+            <p class="fr-badge fr-badge--sm fr-badge--warning fr-mb-1v">Suivi indisponible</p>
+            <p class="fr-text--xs fr-mb-0">{{ laPosteErrorMessage }}</p>
+          </div>
+          <div v-else-if="suivi.laposte_statut_libelle" class="fr-mt-1w" data-testid="laposte-status-info">
+            <p class="fr-badge fr-badge--sm fr-mb-1v" :class="laPosteBadgeClass">
+              {{ laPosteBadgeLabel }}
+            </p>
+            <p class="fr-text--xs fr-mb-0">{{ suivi.laposte_statut_libelle }}</p>
+            <p v-if="laPosteDateLabel" class="fr-hint-text fr-mt-1v fr-mb-0">
+              Mis à jour le {{ laPosteDateLabel }}
+            </p>
+            <p
+              v-if="laPosteUpdatedMessage"
+              class="fr-text--xs fr-text-mention--grey fr-mt-1w fr-mb-0"
+              data-testid="laposte-updated-info"
+            >
+              <span class="fr-icon-information-line fr-icon--sm fr-mr-1v" aria-hidden="true" />
+              {{ laPosteUpdatedMessage }}
+            </p>
+          </div>
+          <p v-else-if="isRefreshingLaPoste" class="fr-hint-text fr-mt-1w fr-mb-0">
+            Récupération du statut auprès de La Poste…
+          </p>
+          <p v-else class="fr-hint-text fr-mt-1w fr-mb-0">
+            Aucun statut récupéré pour le moment.
+          </p>
+        </div>
         <div class="fr-grid-row fr-grid-row--gutters fr-grid-row--top">
           <div class="fr-col-12 fr-col-md-6">
             <DsfrSelect
