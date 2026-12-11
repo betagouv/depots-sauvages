@@ -1,10 +1,15 @@
+from datetime import timedelta
+
 from django.http import Http404
+from django.utils import timezone
 from rest_framework import mixins, permissions, viewsets
+from rest_framework.decorators import action
 from rest_framework.response import Response
 
 from backend.constatations.concurrency import check_optimistic_lock
 from backend.constatations.models import Constatation
 from backend.constatations.views import get_user_constatations_queryset
+from backend.laposte.client import sync_laposte_tracking
 from backend.procedures.models import SuiviProcedure
 from backend.procedures.serializers import SuiviProcedureSerializer, SuiviProcedureStaffSerializer
 
@@ -66,4 +71,38 @@ class SuiviProcedureViewSet(
         return Response(serializer.data)
 
     def perform_update(self, serializer):
-        serializer.save(updated_by=self.request.user)
+        old_tracking = (serializer.instance.numero_suivi_lettre or "").strip()
+        new_tracking = (
+            serializer.validated_data.get("numero_suivi_lettre", old_tracking) or ""
+        ).strip()
+        extra_kwargs = {"updated_by": self.request.user}
+        if new_tracking != old_tracking:
+            extra_kwargs.update(
+                {
+                    "laposte_statut_code": "",
+                    "laposte_statut_libelle": "",
+                    "laposte_statut_date": None,
+                    "laposte_est_final": False,
+                    "laposte_derniere_synchro": None,
+                    "laposte_erreur": "",
+                }
+            )
+        serializer.save(**extra_kwargs)
+
+    @action(detail=True, methods=["post"], url_path="actualiser-suivi-laposte")
+    def refresh_laposte_tracking(self, request, *args, **kwargs):
+        instance = self.get_object()
+        raw_force = request.data.get("force")
+        if isinstance(raw_force, str):
+            force_from_data = raw_force.lower() == "true"
+        else:
+            force_from_data = bool(raw_force)
+        force = force_from_data or request.query_params.get("force", "").lower() == "true"
+        if (
+            not force
+            and instance.laposte_derniere_synchro is not None
+            and timezone.now() - instance.laposte_derniere_synchro < timedelta(seconds=30)
+        ):
+            return Response(self.get_serializer(instance).data)
+        sync_laposte_tracking(instance, force=force)
+        return Response(self.get_serializer(instance).data)

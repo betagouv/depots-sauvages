@@ -14,7 +14,7 @@ export default defineConfig(({ mode }) => {
     plugins: [vue()],
     resolve: {
       alias: {
-        '@': path.resolve(__dirname, 'frontend'),
+        '@': path.resolve(import.meta.dirname, 'frontend'),
       },
     },
     define: {

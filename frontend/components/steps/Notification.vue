@@ -42,6 +42,7 @@
               label-visible
               placeholder="ex. : 1A00915820380"
               maxlength="50"
+              @blur="onTrackingNumberBlur"
             />
             <a
               v-if="laPosteSuiviUrl"
@@ -59,13 +60,71 @@
       </template>
 
       <template #extra-ar_recu>
-        <div class="fr-grid-row fr-grid-row--gutters fr-grid-row--bottom">
+        <div
+          v-if="hasTrackingNumber"
+          class="fr-callout fr-mb-3w fr-p-2w"
+          data-testid="laposte-status-box"
+        >
+          <div class="fr-grid-row fr-grid-row--middle fr-grid-row--gutters">
+            <div class="fr-col">
+              <span class="fr-text--xs fr-text--bold fr-mb-0">Statut La Poste</span>
+            </div>
+            <div class="fr-col-auto">
+              <button
+                type="button"
+                class="fr-btn fr-btn--tertiary-no-outline fr-btn--sm fr-icon-refresh-line fr-btn--icon-left"
+                :disabled="disabled || isRefreshingLaPoste"
+                data-testid="laposte-refresh-btn"
+                @click="onRefreshLaPoste"
+              >
+                {{ isRefreshingLaPoste ? 'Actualisation…' : 'Actualiser' }}
+              </button>
+            </div>
+          </div>
+          <div v-if="laPosteErrorMessage" class="fr-mt-1w" data-testid="laposte-error">
+            <p class="fr-badge fr-badge--sm fr-badge--warning fr-mb-1v">Suivi indisponible</p>
+            <p class="fr-text--xs fr-mb-0">{{ laPosteErrorMessage }}</p>
+          </div>
+          <div v-else-if="suivi.laposte_statut_libelle" class="fr-mt-1w" data-testid="laposte-status-info">
+            <p class="fr-badge fr-badge--sm fr-mb-1v" :class="laPosteBadgeClass">
+              {{ laPosteBadgeLabel }}
+            </p>
+            <p class="fr-text--xs fr-mb-0">{{ suivi.laposte_statut_libelle }}</p>
+            <p v-if="laPosteDateLabel" class="fr-hint-text fr-mt-1v fr-mb-0">
+              Mis à jour le {{ laPosteDateLabel }}
+            </p>
+            <p
+              v-if="laPosteUpdatedMessage"
+              class="fr-text--xs fr-text-mention--grey fr-mt-1w fr-mb-0"
+              data-testid="laposte-updated-info"
+            >
+              <span class="fr-icon-information-line fr-icon--sm fr-mr-1v" aria-hidden="true" />
+              {{ laPosteUpdatedMessage }}
+            </p>
+          </div>
+          <p v-else-if="isRefreshingLaPoste" class="fr-hint-text fr-mt-1w fr-mb-0">
+            Récupération du statut auprès de La Poste…
+          </p>
+          <p v-else class="fr-hint-text fr-mt-1w fr-mb-0">
+            Aucun statut récupéré pour le moment.
+          </p>
+        </div>
+        <div class="fr-grid-row fr-grid-row--gutters fr-grid-row--top">
           <div class="fr-col-12 fr-col-md-6">
             <DsfrSelect
               v-model="suivi.ar_statut"
+              class="fr-mb-0"
               label="Quel est le statut de l'accusé réception ?"
+              default-unselected-text="Sélectionnez un statut"
               :options="arStatusOptions"
             />
+            <p
+              v-if="arStatusHelpText"
+              class="fr-hint-text fr-mt-1w fr-mb-0"
+              data-testid="ar-statut-hint"
+            >
+              {{ arStatusHelpText }}
+            </p>
           </div>
           <div v-if="suivi.ar_statut && suivi.ar_statut !== 'npai'" class="fr-col-12 fr-col-md-6">
             <DsfrInput
@@ -74,8 +133,10 @@
               label-visible
               type="date"
               :max="today"
-              hint="Utilisée pour calculer le délai du contradictoire"
             />
+            <p class="fr-hint-text fr-mt-1w fr-mb-0">
+              Utilisée pour calculer le délai du contradictoire
+            </p>
           </div>
         </div>
       </template>
@@ -112,8 +173,9 @@
 </template>
 
 <script setup lang="ts">
-import { computed, watch } from 'vue'
-import type { SuiviProcedure } from '../../stores/suivi-procedure'
+import { computed, onMounted, ref, watch } from 'vue'
+import { getActivePinia } from 'pinia'
+import { useSuiviStore, type SuiviProcedure } from '../../stores/suivi-procedure'
 import { getTodayISOString } from '../../utils/date'
 import { calculateContradictoire, buildLaPosteSuiviUrl } from '../../utils/procedure'
 import ListeActions, { type Action } from './ListeActions.vue'
@@ -129,6 +191,17 @@ const props = defineProps<{
   disabled?: boolean
 }>()
 
+const getSuiviStore = () => (getActivePinia() ? useSuiviStore() : null)
+const isRefreshingLaPoste = ref(false)
+const lastSyncedNumber = ref(props.suivi.numero_suivi_lettre?.trim() || '')
+const laPosteUpdatedFields = ref<string[]>([])
+
+const laPosteUpdatedMessage = computed(() => {
+  if (!laPosteUpdatedFields.value.length) return ''
+  const fields = laPosteUpdatedFields.value.join(', ')
+  return `Champs mis à jour depuis La Poste : ${fields}.`
+})
+
 const openUrl = (url: string) => {
   trackAndOpenLink('Procédures', 'Téléchargement_Lettre_Info', url)
 }
@@ -137,17 +210,159 @@ defineEmits(['next-step'])
 
 const today = getTodayISOString()
 
+const hasTrackingNumber = computed(() => Boolean(props.suivi.numero_suivi_lettre?.trim()))
 const laPosteSuiviUrl = computed(() => buildLaPosteSuiviUrl(props.suivi.numero_suivi_lettre))
 
 const contradictoire = computed(() => calculateContradictoire(props.suivi.ar_presentation_date))
 
 const arStatusOptions = [
-  { text: 'Sélectionnez un statut', value: '' },
   { text: 'Distribué', value: 'distribue' },
   { text: 'Refusé', value: 'refuse' },
   { text: 'Non réclamé', value: 'non_reclame' },
   { text: 'NPAI', value: 'npai' },
 ]
+
+const AR_STATUS_HELP: Record<string, string> = {
+  distribue:
+    'Remis au destinataire au 1er passage ou retiré au guichet (ne pas utiliser en cas de retour à la mairie)',
+  refuse: 'Le destinataire a refusé le pli lors de la présentation',
+  non_reclame:
+    'Pli avisé mais non retiré au bureau de poste dans le délai imparti (retourné à la mairie)',
+  npai: "N'habite pas à l'adresse indiquée, ou adresse incorrecte / incomplète",
+}
+
+const arStatusHelpText = computed(() => AR_STATUS_HELP[props.suivi.ar_statut] || '')
+
+const LAPOSTE_ERROR_MESSAGES: Record<string, string> = {
+  format_invalide:
+    'Format de numéro non reconnu par La Poste (11 à 15 caractères attendus).',
+  introuvable:
+    'Suivi non disponible pour le moment (envoi récent, de plus de 60 jours ou numéro à vérifier).',
+  indisponible: 'Service La Poste momentanément indisponible, réessayez plus tard.',
+}
+
+const laPosteErrorMessage = computed(() => {
+  const err = props.suivi.laposte_erreur
+  if (!err) return ''
+  return LAPOSTE_ERROR_MESSAGES[err] || LAPOSTE_ERROR_MESSAGES.indisponible
+})
+
+const laPosteBadgeClass = computed(() => {
+  if (props.suivi.laposte_est_final) {
+    return props.suivi.ar_statut === 'distribue' ? 'fr-badge--success' : 'fr-badge--info'
+  }
+  return 'fr-badge--new'
+})
+
+const laPosteBadgeLabel = computed(() => {
+  if (props.suivi.laposte_est_final) return 'Statut final'
+  return 'En cours'
+})
+
+const laPosteDateLabel = computed(() => {
+  const raw = props.suivi.laposte_statut_date || props.suivi.laposte_derniere_synchro
+  if (!raw) return ''
+  const parsed = new Date(raw)
+  if (Number.isNaN(parsed.getTime())) return raw
+  return parsed.toLocaleDateString('fr-FR')
+})
+
+const isSentWithin60Days = (dateStr?: string): boolean => {
+  if (!dateStr) return true
+  const sent = new Date(dateStr)
+  if (Number.isNaN(sent.getTime())) return true
+  const diffMs = Date.now() - sent.getTime()
+  const diffDays = diffMs / (1000 * 60 * 60 * 24)
+  return diffDays < 60
+}
+
+const syncLaPoste = async (options?: { force?: boolean }) => {
+  const suiviStore = getSuiviStore()
+  if (!suiviStore || !props.constatationId || !props.suivi.numero_suivi_lettre?.trim()) return
+  if (isRefreshingLaPoste.value) return
+  isRefreshingLaPoste.value = true
+  laPosteUpdatedFields.value = []
+  const forceUpdate = Boolean(options?.force)
+  const prevLettreDate = props.suivi.lettre_envoyee_date || ''
+  const prevArStatut = props.suivi.ar_statut || ''
+  const prevArDate = props.suivi.ar_presentation_date || ''
+  try {
+    const res = await suiviStore.refreshLaPosteTracking(props.constatationId, options)
+    if (res && typeof res === 'object') {
+      props.suivi.laposte_statut_code = res.laposte_statut_code ?? ''
+      props.suivi.laposte_statut_libelle = res.laposte_statut_libelle ?? ''
+      props.suivi.laposte_statut_date = res.laposte_statut_date ?? null
+      props.suivi.laposte_est_final = Boolean(res.laposte_est_final)
+      props.suivi.laposte_derniere_synchro = res.laposte_derniere_synchro ?? null
+      props.suivi.laposte_erreur = res.laposte_erreur ?? ''
+      if (res.lettre_envoyee && !props.suivi.lettre_envoyee) {
+        props.suivi.lettre_envoyee = true
+      }
+      if (res.lettre_envoyee_date && (forceUpdate || !props.suivi.lettre_envoyee_date)) {
+        props.suivi.lettre_envoyee_date = res.lettre_envoyee_date
+      }
+      if (res.ar_recu && !props.suivi.ar_recu) {
+        props.suivi.ar_recu = true
+      }
+      if (res.ar_statut && (forceUpdate || !props.suivi.ar_statut)) {
+        props.suivi.ar_statut = res.ar_statut
+      }
+      if (res.ar_presentation_date && (forceUpdate || !props.suivi.ar_presentation_date)) {
+        props.suivi.ar_presentation_date = res.ar_presentation_date
+      }
+      const updated: string[] = []
+      if ((props.suivi.lettre_envoyee_date || '') !== prevLettreDate) {
+        updated.push("date d'envoi")
+      }
+      if ((props.suivi.ar_statut || '') !== prevArStatut) {
+        updated.push("statut de l'accusé réception")
+      }
+      if ((props.suivi.ar_presentation_date || '') !== prevArDate) {
+        updated.push('date de présentation')
+      }
+      laPosteUpdatedFields.value = updated
+    }
+    lastSyncedNumber.value = props.suivi.numero_suivi_lettre.trim()
+  } finally {
+    isRefreshingLaPoste.value = false
+  }
+}
+
+const onRefreshLaPoste = async () => {
+  await syncLaPoste({ force: true })
+}
+
+const onTrackingNumberBlur = async () => {
+  const suiviStore = getSuiviStore()
+  const trackingNumber = props.suivi.numero_suivi_lettre?.trim() || ''
+  if (
+    !suiviStore ||
+    !trackingNumber ||
+    trackingNumber === lastSyncedNumber.value ||
+    !props.constatationId
+  )
+    return
+  const key = String(props.constatationId)
+  const numericId = Number(props.constatationId)
+  if (!Number.isNaN(numericId) && suiviStore.procedures[key]) {
+    try {
+      await suiviStore.saveSuivi(key, numericId, { isExplicitSubmit: false })
+    } catch {
+      return
+    }
+  }
+  await syncLaPoste({ force: true })
+}
+
+onMounted(() => {
+  if (
+    props.suivi.numero_suivi_lettre?.trim() &&
+    !props.suivi.laposte_est_final &&
+    isSentWithin60Days(props.suivi.lettre_envoyee_date)
+  ) {
+    void syncLaPoste()
+  }
+})
 
 const actions = computed((): Action[] => [
   {
