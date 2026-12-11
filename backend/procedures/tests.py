@@ -385,3 +385,32 @@ def test_refresh_laposte_tracking_throttling_and_force(mock_sync, client):
     res_force_query = client.post(f"{url}?force=true")
     assert res_force_query.status_code == status.HTTP_200_OK
     mock_sync.assert_called_once_with(suivi, force=True)
+
+
+@pytest.mark.django_db
+def test_changing_tracking_number_resets_laposte_fields(client):
+    owner = UserFactory()
+    client.force_login(owner)
+    constatation = Constatation.objects.create(user=owner, commune="Lille")
+    suivi = constatation.suivi_procedure
+    suivi.numero_suivi_lettre = "1A21112188080"
+    suivi.laposte_statut_code = "DI1"
+    suivi.laposte_statut_libelle = "Votre envoi a été distribué."
+    suivi.laposte_statut_date = timezone.now()
+    suivi.laposte_est_final = True
+    suivi.laposte_derniere_synchro = timezone.now()
+    suivi.laposte_erreur = ""
+    suivi.save()
+    detail_url = reverse("suivi-procedure-detail", args=[constatation.id])
+    res = client.patch(
+        detail_url,
+        {"numero_suivi_lettre": "12345"},
+        content_type="application/json",
+    )
+    assert res.status_code == status.HTTP_200_OK
+    assert res.data["laposte_statut_code"] == ""
+    assert res.data["laposte_statut_libelle"] == ""
+    assert res.data["laposte_statut_date"] is None
+    assert res.data["laposte_est_final"] is False
+    assert res.data["laposte_derniere_synchro"] is None
+    assert res.data["laposte_erreur"] == ""

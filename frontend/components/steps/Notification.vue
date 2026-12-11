@@ -320,7 +320,7 @@ const onTrackingNumberBlur = async () => {
       return
     }
   }
-  await syncLaPoste()
+  await syncLaPoste({ force: true })
 }
 
 onMounted(() => {

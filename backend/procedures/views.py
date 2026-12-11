@@ -71,7 +71,23 @@ class SuiviProcedureViewSet(
         return Response(serializer.data)
 
     def perform_update(self, serializer):
-        serializer.save(updated_by=self.request.user)
+        old_tracking = (serializer.instance.numero_suivi_lettre or "").strip()
+        new_tracking = (
+            serializer.validated_data.get("numero_suivi_lettre", old_tracking) or ""
+        ).strip()
+        extra_kwargs = {"updated_by": self.request.user}
+        if new_tracking != old_tracking:
+            extra_kwargs.update(
+                {
+                    "laposte_statut_code": "",
+                    "laposte_statut_libelle": "",
+                    "laposte_statut_date": None,
+                    "laposte_est_final": False,
+                    "laposte_derniere_synchro": None,
+                    "laposte_erreur": "",
+                }
+            )
+        serializer.save(**extra_kwargs)
 
     @action(detail=True, methods=["post"], url_path="actualiser-suivi-laposte")
     def refresh_laposte_tracking(self, request, *args, **kwargs):
