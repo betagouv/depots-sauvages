@@ -413,20 +413,21 @@ export const useSuiviStore = defineStore('suiviProcedure', () => {
             current.laposte_derniere_synchro = res.laposte_derniere_synchro ?? null
             current.laposte_erreur = res.laposte_erreur ?? ''
 
-            // Merge populated business fields without overwriting non-empty user inputs
-            if (!current.lettre_envoyee && res.lettre_envoyee) {
+            const forceUpdate = Boolean(options?.force)
+            // Merge populated business fields: overwrite on explicit force refresh, fill empty fields only otherwise
+            if (res.lettre_envoyee && !current.lettre_envoyee) {
               current.lettre_envoyee = true
             }
-            if (!current.lettre_envoyee_date && res.lettre_envoyee_date) {
+            if (res.lettre_envoyee_date && (forceUpdate || !current.lettre_envoyee_date)) {
               current.lettre_envoyee_date = res.lettre_envoyee_date
             }
-            if (!current.ar_recu && res.ar_recu) {
+            if (res.ar_recu && !current.ar_recu) {
               current.ar_recu = true
             }
-            if (!current.ar_statut && res.ar_statut) {
+            if (res.ar_statut && (forceUpdate || !current.ar_statut)) {
               current.ar_statut = res.ar_statut
             }
-            if (!current.ar_presentation_date && res.ar_presentation_date) {
+            if (res.ar_presentation_date && (forceUpdate || !current.ar_presentation_date)) {
               current.ar_presentation_date = res.ar_presentation_date
             }
             if (res.modified) {

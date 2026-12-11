@@ -358,3 +358,40 @@ def test_sync_laposte_tracking_fills_empty_fields_without_overwriting_manual(moc
     assert suivi.laposte_est_final is True
     assert suivi.laposte_derniere_synchro is not None
     assert suivi.laposte_erreur == ""
+
+
+@pytest.mark.django_db
+@patch("backend.laposte.client.fetch_laposte_tracking")
+def test_sync_laposte_tracking_force_overwrites_existing_fields(mock_api, settings):
+    settings.LAPOSTE_API_KEY = "test-key"
+    user = UserFactory()
+    constatation = Constatation.objects.create(user=user, commune="Lyon")
+    suivi = constatation.suivi_procedure
+    suivi.numero_suivi_lettre = "1A00915820380"
+    suivi.lettre_envoyee_date = datetime.date(2026, 2, 15)
+    suivi.ar_statut = "refuse"
+    suivi.ar_presentation_date = datetime.date(2026, 2, 20)
+    suivi.save()
+    mock_api.return_value = (
+        {
+            "shipment": {
+                "entryDate": "2026-03-01T09:00:00+01:00",
+                "deliveryDate": "2026-03-04T11:30:00+01:00",
+                "event": [
+                    {
+                        "code": "DI1",
+                        "label": "Votre courrier a été distribué.",
+                        "date": "2026-03-04T11:30:00+01:00",
+                    }
+                ],
+            }
+        },
+        "",
+    )
+    ok = sync_laposte_tracking(suivi, force=True)
+    assert ok is True
+    suivi.refresh_from_db()
+    assert suivi.lettre_envoyee_date == datetime.date(2026, 3, 1)
+    assert suivi.ar_statut == "distribue"
+    assert suivi.ar_presentation_date == datetime.date(2026, 3, 4)
+    assert suivi.ar_recu is True

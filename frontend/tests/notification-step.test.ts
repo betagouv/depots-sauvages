@@ -233,20 +233,26 @@ describe('Notification.vue & Suivi La Poste', () => {
       expect(errEl.text()).toContain(expectedMessage)
     })
 
-    it('déclenche refreshLaPosteTracking avec force: true au clic sur Actualiser', async () => {
+    it('déclenche refreshLaPosteTracking avec force: true au clic sur Actualiser et informe des champs modifiés', async () => {
       const suiviStore = useSuiviStore()
       const spy = vi.spyOn(suiviStore, 'refreshLaPosteTracking').mockResolvedValue({
         laposte_statut_code: 'DI1',
         laposte_statut_libelle: 'Distribué au destinataire',
         laposte_est_final: true,
         laposte_erreur: '',
+        ar_statut: 'distribue',
+        ar_presentation_date: '2026-12-04',
+        ar_recu: true,
       })
 
+      const suivi = makeSuivi('1A00915820380', {
+        laposte_est_final: true,
+        ar_statut: 'refuse',
+        ar_presentation_date: '2026-11-10',
+      })
       const wrapper = mount(NotificationStep, {
         props: {
-          suivi: makeSuivi('1A00915820380', {
-            laposte_est_final: true,
-          }),
+          suivi,
           lettreInfoUrl: '/api/lettre-info/1',
           constatationId: 42,
         },
@@ -261,9 +267,15 @@ describe('Notification.vue & Suivi La Poste', () => {
       await flushPromises()
 
       expect(spy).toHaveBeenCalledWith(42, { force: true })
+      expect(suivi.ar_statut).toBe('distribue')
+      expect(suivi.ar_presentation_date).toBe('2026-12-04')
       expect(wrapper.find('[data-testid="laposte-status-info"]').text()).toContain(
         'Distribué au destinataire'
       )
+      const updatedInfo = wrapper.find('[data-testid="laposte-updated-info"]')
+      expect(updatedInfo.exists()).toBe(true)
+      expect(updatedInfo.text()).toContain("statut de l'accusé réception")
+      expect(updatedInfo.text()).toContain('date de présentation')
     })
 
     it('ne contient pas de doublon de placeholder dans le select ar_statut et affiche l’aide contextuelle', async () => {

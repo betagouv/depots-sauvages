@@ -77,6 +77,14 @@
                 <p v-if="laPosteDateLabel" class="fr-hint-text fr-mt-1v fr-mb-0">
                   Mis à jour le {{ laPosteDateLabel }}
                 </p>
+                <p
+                  v-if="laPosteUpdatedMessage"
+                  class="fr-text--xs fr-text-mention--grey fr-mt-1w fr-mb-0"
+                  data-testid="laposte-updated-info"
+                >
+                  <span class="fr-icon-information-line fr-icon--sm fr-mr-1v" aria-hidden="true" />
+                  {{ laPosteUpdatedMessage }}
+                </p>
               </div>
               <p v-else-if="isRefreshingLaPoste" class="fr-hint-text fr-mt-1w fr-mb-0">
                 Récupération du statut auprès de La Poste…
@@ -186,6 +194,13 @@ const props = defineProps<{
 const getSuiviStore = () => (getActivePinia() ? useSuiviStore() : null)
 const isRefreshingLaPoste = ref(false)
 const lastSyncedNumber = ref(props.suivi.numero_suivi_lettre?.trim() || '')
+const laPosteUpdatedFields = ref<string[]>([])
+
+const laPosteUpdatedMessage = computed(() => {
+  if (!laPosteUpdatedFields.value.length) return ''
+  const fields = laPosteUpdatedFields.value.join(', ')
+  return `Champs mis à jour depuis La Poste : ${fields}.`
+})
 
 const openUrl = (url: string) => {
   trackAndOpenLink('Procédures', 'Téléchargement_Lettre_Info', url)
@@ -266,6 +281,11 @@ const syncLaPoste = async (options?: { force?: boolean }) => {
   if (!suiviStore || !props.constatationId || !props.suivi.numero_suivi_lettre?.trim()) return
   if (isRefreshingLaPoste.value) return
   isRefreshingLaPoste.value = true
+  laPosteUpdatedFields.value = []
+  const forceUpdate = Boolean(options?.force)
+  const prevLettreDate = props.suivi.lettre_envoyee_date || ''
+  const prevArStatut = props.suivi.ar_statut || ''
+  const prevArDate = props.suivi.ar_presentation_date || ''
   try {
     const res = await suiviStore.refreshLaPosteTracking(props.constatationId, options)
     if (res && typeof res === 'object') {
@@ -275,21 +295,32 @@ const syncLaPoste = async (options?: { force?: boolean }) => {
       props.suivi.laposte_est_final = Boolean(res.laposte_est_final)
       props.suivi.laposte_derniere_synchro = res.laposte_derniere_synchro ?? null
       props.suivi.laposte_erreur = res.laposte_erreur ?? ''
-      if (!props.suivi.lettre_envoyee && res.lettre_envoyee) {
+      if (res.lettre_envoyee && !props.suivi.lettre_envoyee) {
         props.suivi.lettre_envoyee = true
       }
-      if (!props.suivi.lettre_envoyee_date && res.lettre_envoyee_date) {
+      if (res.lettre_envoyee_date && (forceUpdate || !props.suivi.lettre_envoyee_date)) {
         props.suivi.lettre_envoyee_date = res.lettre_envoyee_date
       }
-      if (!props.suivi.ar_recu && res.ar_recu) {
+      if (res.ar_recu && !props.suivi.ar_recu) {
         props.suivi.ar_recu = true
       }
-      if (!props.suivi.ar_statut && res.ar_statut) {
+      if (res.ar_statut && (forceUpdate || !props.suivi.ar_statut)) {
         props.suivi.ar_statut = res.ar_statut
       }
-      if (!props.suivi.ar_presentation_date && res.ar_presentation_date) {
+      if (res.ar_presentation_date && (forceUpdate || !props.suivi.ar_presentation_date)) {
         props.suivi.ar_presentation_date = res.ar_presentation_date
       }
+      const updated: string[] = []
+      if ((props.suivi.lettre_envoyee_date || '') !== prevLettreDate) {
+        updated.push("date d'envoi")
+      }
+      if ((props.suivi.ar_statut || '') !== prevArStatut) {
+        updated.push("statut de l'accusé réception")
+      }
+      if ((props.suivi.ar_presentation_date || '') !== prevArDate) {
+        updated.push('date de présentation')
+      }
+      laPosteUpdatedFields.value = updated
     }
     lastSyncedNumber.value = props.suivi.numero_suivi_lettre.trim()
   } finally {

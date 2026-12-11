@@ -187,13 +187,13 @@ def sync_laposte_tracking(suivi, force=False):
         suivi.laposte_statut_libelle = result["status_label"]
         suivi.laposte_statut_date = result["status_date"]
         suivi.laposte_est_final = result["is_final"]
-        if not suivi.lettre_envoyee_date and result["lettre_envoyee_date"]:
+        if result["lettre_envoyee_date"] and (force or not suivi.lettre_envoyee_date):
             suivi.lettre_envoyee_date = result["lettre_envoyee_date"]
-        if not suivi.ar_presentation_date and result["ar_presentation_date"]:
+        if result["ar_presentation_date"] and (force or not suivi.ar_presentation_date):
             suivi.ar_presentation_date = result["ar_presentation_date"]
-        if not suivi.ar_statut and result["ar_statut"]:
+        if result["ar_statut"] and (force or not suivi.ar_statut):
             suivi.ar_statut = result["ar_statut"]
-        if not suivi.ar_recu and result["ar_recu"]:
+        if result["ar_recu"] and not suivi.ar_recu:
             suivi.ar_recu = True
     suivi.save()
     return not bool(error)
