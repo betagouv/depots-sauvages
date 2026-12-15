@@ -194,7 +194,11 @@ const debouncedSave = debounce(() => {
   if (isInitialLoading.value || suiviStore.isReloading) return
   if (suiviStore.conflictModalVisible) return
   if (constatationId.value && procedureData.value?.id) {
-    suiviStore.saveSuivi(constatationId.value, procedureData.value.id, { isExplicitSubmit: false })
+    suiviStore
+      .saveSuivi(constatationId.value, procedureData.value.id, { isExplicitSubmit: false })
+      .catch(() => {
+        // Les conflits (409) et erreurs de validation (400) sont déjà gérés/journalisés par le store
+      })
   }
 }, 1000)
 
