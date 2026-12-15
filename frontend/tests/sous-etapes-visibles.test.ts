@@ -64,7 +64,7 @@ describe('Notification : auto-cochage', () => {
   it('montre la date d’envoi et le statut AR sans cochage préalable', () => {
     const { wrapper } = mountNotification()
     expect(wrapper.text()).toContain("Date d'envoi du courrier")
-    expect(wrapper.text()).toContain("Quel est le statut de l'accusé réception ?")
+    expect(wrapper.text()).toContain("Statut de l'accusé réception")
   })
 
   it('coche « lettre envoyée » à la saisie de la date et envoie un seul événement', async () => {
