@@ -20,6 +20,16 @@ export function initSentry(app, router) {
       'ResizeObserver loop completed with undelivered notifications',
       'ResizeObserver loop limit exceeded',
       'Non-Error promise rejection captured',
+      'this.o.at is not a function',
+      'uncaught exception: undefined',
+      /Jsloader error/i,
+    ],
+    denyUrls: [
+      /client\.crisp\.chat/i,
+      /apis\.google\.com/i,
+      /extensions\//i,
+      /^chrome:\/\//i,
+      /^moz-extension:\/\//i,
     ],
     beforeSend(event) {
       if (event.request?.headers) {
