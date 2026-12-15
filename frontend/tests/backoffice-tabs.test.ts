@@ -47,19 +47,21 @@ describe('BackofficePage - chargement conditionnel par onglet', () => {
     }
   })
 
-  it('déclenche fetchProcedures pour les onglets list et detail, et fetchDashboardStats pour dashboard', () => {
+  it('déclenche fetchDashboardStats pour dashboard sans écraser les procédures sur list et detail', () => {
     route.meta = { tab: 'list' }
     const piniaList = createTestingPinia({ stubActions: true })
     const storeList = useBackofficeStore(piniaList)
     const wList = mount(BackofficePage, { global: { plugins: [piniaList], stubs } })
-    expect(storeList.fetchProcedures).toHaveBeenCalledTimes(1)
+    expect(storeList.fetchProcedures).not.toHaveBeenCalled()
+    expect(storeList.fetchDashboardStats).not.toHaveBeenCalled()
     wList.unmount()
 
     route.meta = { tab: 'detail' }
     const piniaDetail = createTestingPinia({ stubActions: true })
     const storeDetail = useBackofficeStore(piniaDetail)
     const wDetail = mount(BackofficePage, { global: { plugins: [piniaDetail], stubs } })
-    expect(storeDetail.fetchProcedures).toHaveBeenCalledTimes(1)
+    expect(storeDetail.fetchProcedures).not.toHaveBeenCalled()
+    expect(storeDetail.fetchDashboardStats).not.toHaveBeenCalled()
     wDetail.unmount()
 
     route.meta = { tab: 'dashboard' }
