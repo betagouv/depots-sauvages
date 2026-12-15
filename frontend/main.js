@@ -12,34 +12,8 @@ import { initCrisp } from './services/crisp'
 import { initMatomo } from './services/matomo'
 import { initSentry } from './services/sentry'
 import { useAdminModeStore } from './stores/admin-mode'
+import { initChunkErrorReload } from './utils/chunk-reload'
 import './styles/premium-design.css'
-
-const CHUNK_RELOAD_KEY = 'vite_chunk_reload_at'
-const CHUNK_RELOAD_COOLDOWN_MS = 10000
-
-function reloadOnceOnChunkError(targetUrl) {
-  try {
-    const lastReload = Number(sessionStorage.getItem(CHUNK_RELOAD_KEY) || '0')
-    if (Date.now() - lastReload < CHUNK_RELOAD_COOLDOWN_MS) {
-      return false
-    }
-    sessionStorage.setItem(CHUNK_RELOAD_KEY, String(Date.now()))
-  } catch {
-    return false
-  }
-  if (targetUrl) {
-    window.location.assign(targetUrl)
-  } else {
-    window.location.reload()
-  }
-  return true
-}
-
-window.addEventListener('vite:preloadError', (event) => {
-  if (reloadOnceOnChunkError()) {
-    event.preventDefault()
-  }
-})
 
 const pinia = createPinia()
 
@@ -434,24 +408,13 @@ router.beforeEach(async (to) => {
   }
 })
 
-router.onError((error, to) => {
-  const message = error?.message || ''
-  const isChunkError =
-    message.includes('Failed to fetch dynamically imported module') ||
-    message.includes('error loading dynamically imported module') ||
-    message.includes('Importing a module script failed') ||
-    message.includes('Unable to preload CSS')
-  if (isChunkError) {
-    reloadOnceOnChunkError(to?.fullPath)
-  }
-})
-
 const app = createApp(App)
 
 app.use(router)
 app.use(pinia)
 app.use(VueDsfr)
 
+initChunkErrorReload(router)
 initSentry(app, router)
 initMatomo(router)
 initCrisp()
