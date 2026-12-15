@@ -144,8 +144,6 @@ watch(
   async (tab) => {
     if (tab === 'dashboard') {
       await store.fetchDashboardStats()
-    } else if (tab === 'list' || tab === 'detail') {
-      await store.fetchProcedures()
     }
   },
   { immediate: true }
