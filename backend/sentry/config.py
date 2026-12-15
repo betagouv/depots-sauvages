@@ -6,6 +6,7 @@ from sentry_sdk.integrations.redis import RedisIntegration
 
 IGNORED_ERRORS = [
     "django.http.response.Http404",
+    "django.core.exceptions.DisallowedHost",
     "django.core.exceptions.PermissionDenied",
     "rest_framework.exceptions.NotFound",
     "rest_framework.exceptions.PermissionDenied",
