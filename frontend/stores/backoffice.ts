@@ -124,6 +124,8 @@ export interface BackofficeUser {
 export interface BackofficeState {
   assignees: Assignee[]
   procedures: BackofficeProcedure[]
+  selectedProcedure: BackofficeProcedure | null
+  isLoadingProcedure: boolean
   totalProceduresCount: number
   users: BackofficeUser[]
   totalUsersCount: number
@@ -152,6 +154,8 @@ export const useBackofficeStore = defineStore('backoffice', {
   state: (): BackofficeState => ({
     assignees: [{ id: null, name: 'Non assigné' }],
     procedures: [],
+    selectedProcedure: null,
+    isLoadingProcedure: false,
     totalProceduresCount: 0,
     users: [],
     totalUsersCount: 0,
@@ -164,7 +168,11 @@ export const useBackofficeStore = defineStore('backoffice', {
   }),
   getters: {
     getProcedureById: (state) => (id: number | string) => {
-      return state.procedures.find((p) => p.id === Number(id))
+      const numericId = Number(id)
+      if (state.selectedProcedure && state.selectedProcedure.id === numericId) {
+        return state.selectedProcedure
+      }
+      return state.procedures.find((p) => p.id === numericId)
     },
     workloadByAssignee: (state) => {
       if (state.stats.workloadByAssigneeId) {
@@ -276,7 +284,9 @@ export const useBackofficeStore = defineStore('backoffice', {
 
   actions: {
     async saveSuivi(procedureId: number) {
-      const procedure = this.procedures.find((p) => p.id === procedureId)
+      const listProcedure = this.procedures.find((p) => p.id === procedureId)
+      const procedure =
+        this.selectedProcedure?.id === procedureId ? this.selectedProcedure : listProcedure
       if (procedure && procedure.suivi_procedure) {
         try {
           const { anomalie, ...suiviPayload } = procedure.suivi_procedure
@@ -285,9 +295,13 @@ export const useBackofficeStore = defineStore('backoffice', {
             suiviPayload
           )
           if (updated) {
-            procedure.suivi_procedure = {
+            const mergedSuivi = {
               ...procedure.suivi_procedure,
               ...(updated as Partial<SuiviProcedure>),
+            }
+            procedure.suivi_procedure = mergedSuivi
+            if (listProcedure && listProcedure !== procedure) {
+              listProcedure.suivi_procedure = { ...mergedSuivi }
             }
           }
         } catch (error) {
@@ -296,32 +310,52 @@ export const useBackofficeStore = defineStore('backoffice', {
       }
     },
     assignAssignee(procedureId: number, assigneeId: number | null) {
-      const procedure = this.procedures.find((p) => p.id === procedureId)
+      const listProcedure = this.procedures.find((p) => p.id === procedureId)
+      const procedure =
+        this.selectedProcedure?.id === procedureId ? this.selectedProcedure : listProcedure
       if (procedure && procedure.suivi_procedure) {
         procedure.suivi_procedure.personne_assignee = assigneeId
+        if (listProcedure && listProcedure !== procedure && listProcedure.suivi_procedure) {
+          listProcedure.suivi_procedure.personne_assignee = assigneeId
+        }
         this.saveSuivi(procedureId)
       }
     },
     updateNotes(procedureId: number, notes: string) {
-      const procedure = this.procedures.find((p) => p.id === procedureId)
+      const listProcedure = this.procedures.find((p) => p.id === procedureId)
+      const procedure =
+        this.selectedProcedure?.id === procedureId ? this.selectedProcedure : listProcedure
       if (procedure && procedure.suivi_procedure) {
         procedure.suivi_procedure.notes_traitement = notes
+        if (listProcedure && listProcedure !== procedure && listProcedure.suivi_procedure) {
+          listProcedure.suivi_procedure.notes_traitement = notes
+        }
         this.saveSuivi(procedureId)
       }
     },
     updateTraitement(procedureId: number, status: string) {
-      const procedure = this.procedures.find((p) => p.id === procedureId)
+      const listProcedure = this.procedures.find((p) => p.id === procedureId)
+      const procedure =
+        this.selectedProcedure?.id === procedureId ? this.selectedProcedure : listProcedure
       if (procedure && procedure.suivi_procedure) {
         procedure.suivi_procedure.statut_traitement = status
+        if (listProcedure && listProcedure !== procedure && listProcedure.suivi_procedure) {
+          listProcedure.suivi_procedure.statut_traitement = status
+        }
         this.saveSuivi(procedureId)
       }
     },
 
     toggleSuiviField(procedureId: number, field: string) {
-      const procedure = this.procedures.find((p) => p.id === procedureId)
+      const listProcedure = this.procedures.find((p) => p.id === procedureId)
+      const procedure =
+        this.selectedProcedure?.id === procedureId ? this.selectedProcedure : listProcedure
       if (procedure && procedure.suivi_procedure) {
-        const current = (procedure.suivi_procedure as any)[field]
-        ;(procedure.suivi_procedure as any)[field] = !current
+        const nextValue = !(procedure.suivi_procedure as any)[field]
+        ;(procedure.suivi_procedure as any)[field] = nextValue
+        if (listProcedure && listProcedure !== procedure && listProcedure.suivi_procedure) {
+          ;(listProcedure.suivi_procedure as any)[field] = nextValue
+        }
         this.saveSuivi(procedureId)
       }
     },
@@ -350,6 +384,21 @@ export const useBackofficeStore = defineStore('backoffice', {
         }
       } catch (error) {
         console.error('Failed to fetch dashboard stats:', error)
+      }
+    },
+    async fetchProcedureById(id: number | string) {
+      this.isLoadingProcedure = true
+      try {
+        const [data] = await Promise.all([
+          fetchResource(`${API_URL}/backoffice-procedures/${id}/`),
+          this.fetchAssignees(),
+        ])
+        this.selectedProcedure = (data as BackofficeProcedure) || null
+      } catch (error) {
+        console.error(`Failed to fetch backoffice procedure #${id}:`, error)
+        this.selectedProcedure = null
+      } finally {
+        this.isLoadingProcedure = false
       }
     },
     async fetchProcedures(params?: Record<string, any>) {
