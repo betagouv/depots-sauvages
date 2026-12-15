@@ -195,7 +195,7 @@ describe('Notification.vue & Suivi La Poste', () => {
 
       const box = wrapper.find('[data-testid="laposte-status-box"]')
       expect(box.exists()).toBe(true)
-      expect(box.text()).toContain('Statut La Poste')
+      expect(box.text()).toContain('Suivi automatique La Poste')
       expect(box.text()).toContain('Votre courrier a été distribué.')
       expect(box.text()).toContain('16/10/2026')
     })
@@ -278,7 +278,7 @@ describe('Notification.vue & Suivi La Poste', () => {
       expect(updatedInfo.text()).toContain('date de présentation')
     })
 
-    it('ne contient pas de doublon de placeholder dans le select ar_statut et affiche l’aide contextuelle', async () => {
+    it('permet de remettre le statut ar_statut à non sélectionné et affiche l’aide contextuelle', async () => {
       const suivi = makeSuivi('')
       const wrapper = mount(NotificationStep, {
         props: {
@@ -291,23 +291,27 @@ describe('Notification.vue & Suivi La Poste', () => {
         },
       })
 
-      const select = wrapper.findComponent({ name: 'DsfrSelect' })
-      const options = select.props('options') as Array<{ text: string; value: string }>
+      const select = wrapper.find('[data-testid="ar-statut-select"]')
+      expect(select.exists()).toBe(true)
+      const options = select.findAll('option').map((o) => ({
+        text: o.text(),
+        value: o.attributes('value'),
+        disabled: o.attributes('disabled') !== undefined,
+      }))
       expect(options).toEqual([
-        { text: 'Distribué', value: 'distribue' },
-        { text: 'Refusé', value: 'refuse' },
-        { text: 'Non réclamé', value: 'non_reclame' },
-        { text: 'NPAI', value: 'npai' },
+        { text: 'Non sélectionné', value: '', disabled: false },
+        { text: 'Distribué', value: 'distribue', disabled: false },
+        { text: 'Refusé', value: 'refuse', disabled: false },
+        { text: 'Non réclamé', value: 'non_reclame', disabled: false },
+        { text: 'NPAI', value: 'npai', disabled: false },
       ])
-      expect(options.some((o) => o.value === '')).toBe(false)
       expect(wrapper.find('[data-testid="ar-statut-hint"]').exists()).toBe(false)
 
       const expectedHints: Record<string, string> = {
-        distribue:
-          'Remis au destinataire au 1er passage ou retiré au guichet (ne pas utiliser en cas de retour à la mairie)',
+        distribue: 'Remis au destinataire au 1er passage ou retiré au guichet',
         refuse: 'Le destinataire a refusé le pli lors de la présentation',
         non_reclame:
-          'Pli avisé mais non retiré au bureau de poste dans le délai imparti (retourné à la mairie)',
+          "Pli avisé mais non retiré au bureau de poste dans le délai imparti (retourné à l'expéditeur)",
         npai: "N'habite pas à l'adresse indiquée, ou adresse incorrecte / incomplète",
       }
 

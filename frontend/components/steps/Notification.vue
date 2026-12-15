@@ -23,124 +23,151 @@
       :actions="actions"
       :disabled="disabled"
       @update-case="onUpdateCase"
-    >
-      <template #extra-lettre_envoyee>
-        <div class="fr-grid-row fr-grid-row--gutters">
-          <div class="fr-col-12 fr-col-md-6">
-            <DsfrInput
-              v-model="suivi.lettre_envoyee_date"
-              label="Date d'envoi du courrier"
-              label-visible
-              type="date"
-              :max="today"
-            />
-          </div>
-          <div class="fr-col-12 fr-col-md-6">
-            <DsfrInput
-              v-model="suivi.numero_suivi_lettre"
-              label="Numéro de suivi (optionnel)"
-              label-visible
-              placeholder="ex. : 1A00915820380"
-              maxlength="50"
-              @blur="onTrackingNumberBlur"
-            />
-            <a
-              v-if="laPosteSuiviUrl"
-              :href="laPosteSuiviUrl"
-              target="_blank"
-              rel="noopener noreferrer"
-              class="fr-link fr-link--sm fr-mt-1w"
-              title="Suivre ce courrier sur laposte.fr - nouvelle fenêtre"
-              @click="trackEvent('Procédures', 'Suivi_Recommande_LaPoste')"
-            >
-              Suivre ce courrier sur laposte.fr
-            </a>
-          </div>
-        </div>
-      </template>
+    />
 
-      <template #extra-ar_recu>
+    <div class="fr-mt-3w">
+      <div class="fr-grid-row fr-grid-row--gutters">
+        <div class="fr-col-12 fr-col-md-6">
+          <DsfrInput
+            v-model="suivi.numero_suivi_lettre"
+            label="Numéro de suivi (optionnel)"
+            label-visible
+            placeholder="ex. : 1A00915820380"
+            maxlength="50"
+            :disabled="disabled"
+            @blur="onTrackingNumberBlur"
+          />
+        </div>
+      </div>
+
+      <div
+        v-if="hasTrackingNumber"
+        class="fr-callout fr-mt-3w fr-mb-0 fr-p-2w"
+        data-testid="laposte-status-box"
+      >
+        <div class="fr-grid-row fr-grid-row--middle fr-grid-row--gutters">
+          <div class="fr-col">
+            <p class="fr-text--sm fr-text--bold fr-mb-0">Suivi automatique La Poste</p>
+            <p class="fr-hint-text fr-mb-0">
+              Actualise la date d'envoi, le statut et la date de présentation de l'accusé de
+              réception ci-dessous.
+            </p>
+          </div>
+          <div class="fr-col-auto">
+            <button
+              type="button"
+              class="fr-btn fr-btn--secondary fr-btn--sm fr-icon-refresh-line fr-btn--icon-left"
+              :disabled="disabled || isRefreshingLaPoste"
+              data-testid="laposte-refresh-btn"
+              @click="onRefreshLaPoste"
+            >
+              {{ isRefreshingLaPoste ? 'Actualisation…' : 'Actualiser depuis La Poste' }}
+            </button>
+          </div>
+        </div>
+
+        <div v-if="laPosteErrorMessage" class="fr-mt-2w" data-testid="laposte-error">
+          <p class="fr-badge fr-badge--sm fr-badge--warning fr-mb-1v">Suivi indisponible</p>
+          <p class="fr-text--xs fr-mb-0">{{ laPosteErrorMessage }}</p>
+        </div>
         <div
-          v-if="hasTrackingNumber"
-          class="fr-callout fr-mb-3w fr-p-2w"
-          data-testid="laposte-status-box"
+          v-else-if="suivi.laposte_statut_libelle"
+          class="fr-mt-2w"
+          data-testid="laposte-status-info"
         >
-          <div class="fr-grid-row fr-grid-row--middle fr-grid-row--gutters">
-            <div class="fr-col">
-              <span class="fr-text--xs fr-text--bold fr-mb-0">Statut La Poste</span>
-            </div>
-            <div class="fr-col-auto">
-              <button
-                type="button"
-                class="fr-btn fr-btn--tertiary-no-outline fr-btn--sm fr-icon-refresh-line fr-btn--icon-left"
-                :disabled="disabled || isRefreshingLaPoste"
-                data-testid="laposte-refresh-btn"
-                @click="onRefreshLaPoste"
-              >
-                {{ isRefreshingLaPoste ? 'Actualisation…' : 'Actualiser' }}
-              </button>
-            </div>
-          </div>
-          <div v-if="laPosteErrorMessage" class="fr-mt-1w" data-testid="laposte-error">
-            <p class="fr-badge fr-badge--sm fr-badge--warning fr-mb-1v">Suivi indisponible</p>
-            <p class="fr-text--xs fr-mb-0">{{ laPosteErrorMessage }}</p>
-          </div>
-          <div v-else-if="suivi.laposte_statut_libelle" class="fr-mt-1w" data-testid="laposte-status-info">
-            <p class="fr-badge fr-badge--sm fr-mb-1v" :class="laPosteBadgeClass">
-              {{ laPosteBadgeLabel }}
-            </p>
-            <p class="fr-text--xs fr-mb-0">{{ suivi.laposte_statut_libelle }}</p>
-            <p v-if="laPosteDateLabel" class="fr-hint-text fr-mt-1v fr-mb-0">
-              Mis à jour le {{ laPosteDateLabel }}
-            </p>
-            <p
-              v-if="laPosteUpdatedMessage"
-              class="fr-text--xs fr-text-mention--grey fr-mt-1w fr-mb-0"
-              data-testid="laposte-updated-info"
-            >
-              <span class="fr-icon-information-line fr-icon--sm fr-mr-1v" aria-hidden="true" />
-              {{ laPosteUpdatedMessage }}
-            </p>
-          </div>
-          <p v-else-if="isRefreshingLaPoste" class="fr-hint-text fr-mt-1w fr-mb-0">
-            Récupération du statut auprès de La Poste…
+          <p class="fr-badge fr-badge--sm fr-mb-1v" :class="laPosteBadgeClass">
+            {{ laPosteBadgeLabel }}
           </p>
-          <p v-else class="fr-hint-text fr-mt-1w fr-mb-0">
-            Aucun statut récupéré pour le moment.
+          <p class="fr-text--xs fr-mb-0">{{ suivi.laposte_statut_libelle }}</p>
+          <p v-if="laPosteDateLabel" class="fr-hint-text fr-mt-1v fr-mb-0">
+            Mis à jour le {{ laPosteDateLabel }}
+          </p>
+          <p
+            v-if="laPosteUpdatedMessage"
+            class="fr-text--xs fr-mt-1w fr-mb-0"
+            data-testid="laposte-updated-info"
+          >
+            <span class="fr-icon-checkbox-circle-line fr-icon--sm fr-mr-1v" aria-hidden="true" />
+            {{ laPosteUpdatedMessage }}
           </p>
         </div>
-        <div class="fr-grid-row fr-grid-row--gutters fr-grid-row--top">
-          <div class="fr-col-12 fr-col-md-6">
-            <DsfrSelect
+        <p v-else-if="isRefreshingLaPoste" class="fr-hint-text fr-mt-2w fr-mb-0">
+          Récupération du statut auprès de La Poste…
+        </p>
+        <p v-else class="fr-hint-text fr-mt-2w fr-mb-0">
+          Aucun statut récupéré pour le moment.
+        </p>
+
+        <p v-if="laPosteSuiviUrl" class="fr-mt-2w fr-mb-0">
+          <a
+            :href="laPosteSuiviUrl"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="fr-link fr-link--sm"
+            title="Suivre ce courrier sur laposte.fr - nouvelle fenêtre"
+            @click="trackEvent('Procédures', 'Suivi_Recommande_LaPoste')"
+          >
+            Suivre ce courrier sur laposte.fr
+          </a>
+        </p>
+      </div>
+
+      <div class="fr-grid-row fr-grid-row--gutters fr-grid-row--top fr-mt-3w">
+        <div class="fr-col-12 fr-col-md-4">
+          <DsfrInput
+            v-model="suivi.lettre_envoyee_date"
+            label="Date d'envoi du courrier"
+            label-visible
+            type="date"
+            :max="today"
+            :disabled="disabled"
+          />
+        </div>
+        <div class="fr-col-12 fr-col-md-4">
+          <div class="fr-select-group fr-mb-0">
+            <label class="fr-label" for="ar-statut-select">
+              Statut de l'accusé réception
+            </label>
+            <select
+              id="ar-statut-select"
               v-model="suivi.ar_statut"
-              class="fr-mb-0"
-              label="Quel est le statut de l'accusé réception ?"
-              default-unselected-text="Sélectionnez un statut"
-              :options="arStatusOptions"
-            />
-            <p
-              v-if="arStatusHelpText"
-              class="fr-hint-text fr-mt-1w fr-mb-0"
-              data-testid="ar-statut-hint"
+              class="fr-select"
+              :disabled="disabled"
+              data-testid="ar-statut-select"
             >
-              {{ arStatusHelpText }}
-            </p>
+              <option value="">Non sélectionné</option>
+              <option
+                v-for="option in arStatusOptions"
+                :key="option.value"
+                :value="option.value"
+              >
+                {{ option.text }}
+              </option>
+            </select>
           </div>
-          <div v-if="suivi.ar_statut && suivi.ar_statut !== 'npai'" class="fr-col-12 fr-col-md-6">
-            <DsfrInput
-              v-model="suivi.ar_presentation_date"
-              label="Date de présentation du courrier recommandé"
-              label-visible
-              type="date"
-              :max="today"
-            />
-            <p class="fr-hint-text fr-mt-1w fr-mb-0">
-              Utilisée pour calculer le délai du contradictoire
-            </p>
-          </div>
+          <p
+            v-if="arStatusHelpText"
+            class="fr-hint-text fr-mt-1w fr-mb-0"
+            data-testid="ar-statut-hint"
+          >
+            {{ arStatusHelpText }}
+          </p>
         </div>
-      </template>
-    </ListeActions>
+        <div v-if="suivi.ar_statut && suivi.ar_statut !== 'npai'" class="fr-col-12 fr-col-md-4">
+          <DsfrInput
+            v-model="suivi.ar_presentation_date"
+            label="Date de présentation"
+            label-visible
+            type="date"
+            :max="today"
+            :disabled="disabled"
+          />
+          <p class="fr-hint-text fr-mt-1w fr-mb-0">
+            Utilisée pour calculer le délai du contradictoire
+          </p>
+        </div>
+      </div>
+    </div>
 
     <transition name="fade-slide">
       <div
@@ -223,11 +250,10 @@ const arStatusOptions = [
 ]
 
 const AR_STATUS_HELP: Record<string, string> = {
-  distribue:
-    'Remis au destinataire au 1er passage ou retiré au guichet (ne pas utiliser en cas de retour à la mairie)',
+  distribue: 'Remis au destinataire au 1er passage ou retiré au guichet',
   refuse: 'Le destinataire a refusé le pli lors de la présentation',
   non_reclame:
-    'Pli avisé mais non retiré au bureau de poste dans le délai imparti (retourné à la mairie)',
+    "Pli avisé mais non retiré au bureau de poste dans le délai imparti (retourné à l'expéditeur)",
   npai: "N'habite pas à l'adresse indiquée, ou adresse incorrecte / incomplète",
 }
 
