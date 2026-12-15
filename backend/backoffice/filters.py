@@ -3,13 +3,14 @@ import unicodedata
 import django_filters
 from django.contrib.auth import get_user_model
 from django.db import connection
-from django.db.models import Q
+from django.db.models import Q, Value
+from django.db.models.functions import Concat
 
 from backend.constatations.models import Constatation
 from backend.teams.models import Team, TeamAutoCreationExclusion
 
 
-def _strip_accents(text):
+def strip_accents(text):
     if not text:
         return ""
     return "".join(
@@ -88,26 +89,36 @@ class BackofficeProcedureFilterSet(django_filters.FilterSet):
         cleaned_id = value.lstrip("#")
         procedure_id = int(cleaned_id) if cleaned_id.isdigit() else None
         if connection.vendor == "postgresql":
+            queryset = queryset.annotate(
+                agent_full_name=Concat("constatant_prenom", Value(" "), "constatant_nom"),
+                agent_reverse_full_name=Concat("constatant_nom", Value(" "), "constatant_prenom"),
+            )
             query = (
                 Q(commune__unaccent__icontains=value)
                 | Q(constatant_nom__unaccent__icontains=value)
                 | Q(constatant_prenom__unaccent__icontains=value)
+                | Q(agent_full_name__unaccent__icontains=value)
+                | Q(agent_reverse_full_name__unaccent__icontains=value)
                 | Q(user__email__unaccent__icontains=value)
             )
             if procedure_id is not None:
                 query |= Q(id=procedure_id)
             return queryset.filter(query)
-        normalized_query = _strip_accents(value)
+        normalized_query = strip_accents(value)
         matching_ids = []
         for pk, commune, nom, prenom, email in queryset.values_list(
             "id", "commune", "constatant_nom", "constatant_prenom", "user__email"
         ):
+            full_name = f"{prenom or ''} {nom or ''}".strip()
+            reverse_full_name = f"{nom or ''} {prenom or ''}".strip()
             if (
                 (procedure_id is not None and pk == procedure_id)
-                or normalized_query in _strip_accents(commune)
-                or normalized_query in _strip_accents(nom)
-                or normalized_query in _strip_accents(prenom)
-                or normalized_query in _strip_accents(email)
+                or normalized_query in strip_accents(commune)
+                or normalized_query in strip_accents(nom)
+                or normalized_query in strip_accents(prenom)
+                or normalized_query in strip_accents(full_name)
+                or normalized_query in strip_accents(reverse_full_name)
+                or normalized_query in strip_accents(email)
             ):
                 matching_ids.append(pk)
         return queryset.filter(id__in=matching_ids)
@@ -145,18 +156,65 @@ class BackofficeUserFilterSet(django_filters.FilterSet):
         ]
 
     def filter_search(self, queryset, name, value):
-        if value:
+        value = (value or "").strip()
+        if not value:
+            return queryset
+        if connection.vendor == "postgresql":
+            queryset = queryset.annotate(
+                user_full_name=Concat("first_name", Value(" "), "last_name"),
+                user_reverse_full_name=Concat("last_name", Value(" "), "first_name"),
+            )
             return queryset.filter(
-                Q(email__icontains=value)
-                | Q(first_name__icontains=value)
-                | Q(last_name__icontains=value)
-                | Q(profile__team__name__icontains=value)
+                Q(email__unaccent__icontains=value)
+                | Q(first_name__unaccent__icontains=value)
+                | Q(last_name__unaccent__icontains=value)
+                | Q(user_full_name__unaccent__icontains=value)
+                | Q(user_reverse_full_name__unaccent__icontains=value)
+                | Q(profile__team__name__unaccent__icontains=value)
                 | Q(profile__team__siret__icontains=value)
                 | Q(proconnect_profile__siret__icontains=value)
                 | Q(proconnect_profile__siren__icontains=value)
-                | Q(proconnect_profile__organization_label__icontains=value)
+                | Q(proconnect_profile__organization_label__unaccent__icontains=value)
             )
-        return queryset
+        normalized_query = strip_accents(value)
+        matching_ids = []
+        for (
+            pk,
+            email,
+            first_name,
+            last_name,
+            team_name,
+            team_siret,
+            pc_siret,
+            pc_siren,
+            pc_org,
+        ) in queryset.values_list(
+            "id",
+            "email",
+            "first_name",
+            "last_name",
+            "profile__team__name",
+            "profile__team__siret",
+            "proconnect_profile__siret",
+            "proconnect_profile__siren",
+            "proconnect_profile__organization_label",
+        ):
+            full_name = f"{first_name or ''} {last_name or ''}".strip()
+            reverse_full_name = f"{last_name or ''} {first_name or ''}".strip()
+            if (
+                normalized_query in strip_accents(email)
+                or normalized_query in strip_accents(first_name)
+                or normalized_query in strip_accents(last_name)
+                or normalized_query in strip_accents(full_name)
+                or normalized_query in strip_accents(reverse_full_name)
+                or normalized_query in strip_accents(team_name)
+                or normalized_query in strip_accents(team_siret)
+                or normalized_query in strip_accents(pc_siret)
+                or normalized_query in strip_accents(pc_siren)
+                or normalized_query in strip_accents(pc_org)
+            ):
+                matching_ids.append(pk)
+        return queryset.filter(id__in=matching_ids)
 
     def filter_has_team(self, queryset, name, value):
         if value == "Oui" or value == "true" or value == "1":

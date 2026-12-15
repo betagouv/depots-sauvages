@@ -365,11 +365,40 @@ def test_backoffice_procedures_search_accents_and_id(client):
     assert ids_for("dupre") == {proc_accent.id}
     assert ids_for("Dupré") == {proc_accent.id}
     assert ids_for("geraldine") == {proc_accent.id}
+    assert ids_for("Geraldine Dupre") == {proc_accent.id}
+    assert ids_for("Dupre Geraldine") == {proc_accent.id}
+    assert ids_for("Géraldine Dupré") == {proc_accent.id}
     assert ids_for("Etampes") == {proc_accent.id}
     assert ids_for("étampes") == {proc_accent.id}
     assert ids_for("j.dupre@mairie.fr") == {proc_accent.id}
     assert ids_for(str(proc_other.id)) == {proc_other.id}
     assert ids_for(f"#{proc_other.id}") == {proc_other.id}
+
+
+@pytest.mark.django_db
+def test_backoffice_users_search_accents_and_full_name(client):
+    staff_user = UserFactory(
+        is_staff=True,
+        email="g.dupre@mairie.fr",
+        first_name="Géraldine",
+        last_name="Dupré",
+    )
+    UserFactory(is_staff=False, email="paul.martin@lyon.fr", first_name="Paul", last_name="Martin")
+    client.force_login(staff_user)
+    url = reverse("backoffice-users-list")
+
+    def ids_for(search_value):
+        response = client.get(url, {"search": search_value})
+        assert response.status_code == status.HTTP_200_OK
+        data = response.json()
+        results = data["results"] if isinstance(data, dict) and "results" in data else data
+        return {item["id"] for item in results}
+
+    assert ids_for("dupre") == {staff_user.id}
+    assert ids_for("geraldine") == {staff_user.id}
+    assert ids_for("Geraldine Dupre") == {staff_user.id}
+    assert ids_for("Dupre Geraldine") == {staff_user.id}
+    assert ids_for("Géraldine Dupré") == {staff_user.id}
 
 
 @pytest.mark.django_db
