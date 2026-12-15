@@ -11,12 +11,11 @@ const CHUNK_ERROR_MESSAGES = [
 ]
 
 /**
- * Recharge la page une seule fois lorsqu'un chunk JS/CSS hashé par Vite
- * devient introuvable (typiquement après un nouveau déploiement alors qu'un
- * onglet était déjà ouvert sur une ancienne version).
+ * Reloads the page once when a Vite hashed JS/CSS chunk fails to load
+ * (typically after a new deployment while a tab is still open on an older version).
  *
- * Un cooldown en sessionStorage évite toute boucle de rechargement infinie
- * si l'erreur provient d'une coupure réseau ou d'un bloqueur côté client.
+ * A sessionStorage cooldown prevents infinite reload loops if the failure is
+ * caused by a network outage or a client-side blocker.
  */
 export function reloadOnceOnChunkError(targetUrl?: string): boolean {
   try {
@@ -42,8 +41,8 @@ export function isChunkLoadError(error: unknown): boolean {
 }
 
 /**
- * Branche la récupération automatique sur les erreurs de préchargement Vite
- * (`vite:preloadError`) et les erreurs d'import dynamique Vue Router.
+ * Attaches automatic recovery for Vite preload errors (`vite:preloadError`)
+ * and Vue Router dynamic import errors.
  */
 export function initChunkErrorReload(router: Router): void {
   window.addEventListener('vite:preloadError', (event) => {

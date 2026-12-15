@@ -197,7 +197,7 @@ const debouncedSave = debounce(() => {
     suiviStore
       .saveSuivi(constatationId.value, procedureData.value.id, { isExplicitSubmit: false })
       .catch(() => {
-        // Les conflits (409) et erreurs de validation (400) sont déjà gérés/journalisés par le store
+        // Conflicts (409) and validation errors (400) are already handled/logged by the store
       })
   }
 }, 1000)
