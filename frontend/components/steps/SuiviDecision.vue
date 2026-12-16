@@ -1,6 +1,6 @@
 <template>
   <div class="step-decision" :class="{ 'is-step-locked': disabled }">
-    <StepLockBanner v-if="disabled" />
+    <StepLockBanner v-if="disabled" :message="lockMessage" />
 
     <DsfrHighlight v-if="!isNpai" class="fr-ml-0 fr-mb-4w">
       <p class="fr-mb-1w">
@@ -73,6 +73,7 @@
 
 <script setup lang="ts">
 import { computed, watch } from 'vue'
+import { calculateContradictoire, isContradictoireEnCours } from '../../utils/procedure'
 import { trackUserAction } from '../../services/tracking'
 import type { SuiviProcedure } from '../../stores/suivi-procedure'
 import SelectableChoices from '../shared/SelectableChoices.vue'
@@ -88,6 +89,12 @@ const props = defineProps<{
 defineEmits(['back-to-notification'])
 
 const isNpai = computed(() => props.suivi.ar_statut === 'npai')
+
+const lockMessage = computed(() => {
+  if (!isContradictoireEnCours(props.suivi)) return undefined
+  const { dateFin, dateDecision } = calculateContradictoire(props.suivi.ar_presentation_date)
+  return `Le délai de contradictoire se termine le ${dateFin}. Vous pourrez décider des poursuites à partir du ${dateDecision}.`
+})
 
 const currentLegend = computed(() =>
   isNpai.value

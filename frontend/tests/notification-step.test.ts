@@ -1,6 +1,8 @@
 import { flushPromises, mount } from '@vue/test-utils'
+import dayjs from 'dayjs'
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { reactive } from 'vue'
 import NotificationStep from '../components/steps/Notification.vue'
 import * as api from '../services/api'
 import * as matomo from '../services/matomo'
@@ -97,9 +99,17 @@ describe('Notification.vue & Suivi La Poste', () => {
     })
 
     const defaultStubs = {
-      DsfrAlert: true,
+      DsfrAlert: {
+        props: ['title', 'type'],
+        template: '<div :data-type="type">{{ title }} <slot /></div>',
+      },
       DsfrButton: true,
-      DsfrInput: true,
+      DsfrInput: {
+        props: ['modelValue'],
+        emits: ['update:modelValue'],
+        template:
+          `<input :value="modelValue" @input="$emit('update:modelValue', $event.target.value)" />`,
+      },
       DsfrSelect: {
         name: 'DsfrSelect',
         props: ['modelValue', 'label', 'options', 'defaultUnselectedText'],
@@ -161,7 +171,12 @@ describe('Notification.vue & Suivi La Poste', () => {
         global: {
           stubs: {
             DsfrButton: true,
-            DsfrInput: true,
+            DsfrInput: {
+        props: ['modelValue'],
+        emits: ['update:modelValue'],
+        template:
+          `<input :value="modelValue" @input="$emit('update:modelValue', $event.target.value)" />`,
+      },
             DsfrSelect: true,
           },
         },
@@ -175,152 +190,162 @@ describe('Notification.vue & Suivi La Poste', () => {
       expect(actions.some((a) => a.id === 'copie_archives')).toBe(false)
     })
 
-    it('affiche l’encart Statut La Poste en cas de succès', () => {
-      const wrapper = mount(NotificationStep, {
-        props: {
-          suivi: makeSuivi('1A00915820380', {
-            laposte_statut_code: 'DI1',
-            laposte_statut_libelle: 'Votre courrier a été distribué.',
-            laposte_statut_date: '2026-10-16T10:00:00Z',
-            laposte_est_final: true,
-            ar_statut: 'distribue',
-          }),
-          lettreInfoUrl: '/api/lettre-info/1',
-          constatationId: 1,
-        },
-        global: {
-          stubs: defaultStubs,
-        },
+    const mountStep = (suivi: SuiviProcedure) =>
+      mount(NotificationStep, {
+        props: { suivi, lettreInfoUrl: '/api/lettre-info/1', constatationId: 42 },
+        global: { stubs: defaultStubs },
       })
+    const daysAgo = (days: number) => dayjs().subtract(days, 'day').format('YYYY-MM-DD')
+    const display = (date: string, days = 0) => dayjs(date).add(days, 'day').format('DD/MM/YYYY')
 
-      const box = wrapper.find('[data-testid="laposte-status-box"]')
-      expect(box.exists()).toBe(true)
-      expect(box.text()).toContain('Suivi automatique La Poste')
-      expect(box.text()).toContain('Votre courrier a été distribué.')
-      expect(box.text()).toContain('16/10/2026')
+    it('affiche les informations de La Poste en lecture seule', () => {
+      const start = daysAgo(3)
+      const wrapper = mountStep(
+        makeSuivi('1A00915820380', {
+          laposte_statut_code: 'DI1',
+          laposte_est_final: true,
+          ar_statut: 'distribue',
+          ar_presentation_date: start,
+        })
+      )
+      expect(wrapper.find('[data-testid="suivi-lecture"]').text()).toContain(display(start))
+      expect(wrapper.find('[data-testid="suivi-saisie"]').exists()).toBe(false)
+      const period = wrapper.find('[data-testid="contradictoire"]').text()
+      expect(period).toContain(`se termine le ${display(start, 10)}`)
+      expect(period).toContain(`à partir du ${display(start, 11)}`)
+    })
+
+    it('n’annonce aucun délai pendant la garde', () => {
+      const wrapper = mountStep(
+        makeSuivi('1A00915820380', {
+          lettre_envoyee_date: daysAgo(7),
+          laposte_statut_code: 'AG1',
+        })
+      )
+      expect(wrapper.find('[data-testid="suivi-statut"]').text()).toContain('En garde à La Poste')
+      expect(wrapper.find('[data-testid="suivi-lecture"]').text()).toContain('Pas encore connue')
+      const period = wrapper.find('[data-testid="contradictoire"]').text()
+      expect(period).toContain("n'a pas encore démarré")
+      expect(period).not.toMatch(/\d{2}\/\d{2}\/\d{4}/)
     })
 
     it.each([
-      [
-        'format_invalide',
-        'Format de numéro non reconnu par La Poste (11 à 15 caractères attendus).',
-      ],
-      [
-        'introuvable',
-        'Suivi non disponible pour le moment (envoi récent, de plus de 60 jours ou numéro à vérifier).',
-      ],
-      [
-        'indisponible',
-        'Service La Poste momentanément indisponible, réessayez plus tard.',
-      ],
-    ])('affiche le message pédagogique pour l’erreur %s', (errorCode, expectedMessage) => {
-      const wrapper = mount(NotificationStep, {
-        props: {
-          suivi: makeSuivi('1A00915820380', {
-            laposte_est_final: true,
-            laposte_erreur: errorCode,
-          }),
-          lettreInfoUrl: '/api/lettre-info/1',
-          constatationId: 1,
-        },
-        global: {
-          stubs: defaultStubs,
-        },
-      })
-
-      const errEl = wrapper.find('[data-testid="laposte-error"]')
-      expect(errEl.exists()).toBe(true)
-      expect(errEl.text()).toContain(expectedMessage)
+      [10, 'se termine le'],
+      [11, 'est terminé depuis le'],
+    ])('au jour J+%i, le délai %s', (days, expected) => {
+      const wrapper = mountStep(
+        makeSuivi('', { ar_statut: 'distribue', ar_presentation_date: daysAgo(days) })
+      )
+      expect(wrapper.find('[data-testid="contradictoire"]').text()).toContain(expected)
     })
 
-    it('déclenche refreshLaPosteTracking avec force: true au clic sur Actualiser et informe des champs modifiés', async () => {
+    it.each([
+      ['format_invalide', 'Numéro de suivi non reconnu'],
+      ['introuvable', 'La Poste ne trouve pas ce numéro'],
+      ['indisponible', 'La Poste ne répond pas'],
+    ])('explique l’erreur %s et laisse la saisie manuelle', (errorCode, expectedMessage) => {
+      const wrapper = mountStep(makeSuivi('1A00915820380', { laposte_erreur: errorCode }))
+      expect(wrapper.find('[data-testid="laposte-error"]').text()).toContain(expectedMessage)
+      expect(wrapper.find('[data-testid="suivi-saisie"]').exists()).toBe(true)
+    })
+
+    it.each([
+      [{ laposte_statut_code: 'DI1', laposte_est_final: true, ar_statut: 'distribue', ar_presentation_date: daysAgo(70) }, false],
+      [{ laposte_statut_code: 'AG1' }, true],
+    ])('après 60 jours, n’ouvre jamais la saisie manuelle', (overrides, interrompu) => {
+      const wrapper = mountStep(
+        makeSuivi('1A00915820380', { lettre_envoyee_date: daysAgo(75), ...overrides })
+      )
+      expect(wrapper.find('[data-testid="suivi-lecture"]').exists()).toBe(true)
+      expect(wrapper.find('[data-testid="suivi-saisie"]').exists()).toBe(false)
+      expect(wrapper.text().includes("indiqués sur l'accusé de réception")).toBe(interrompu)
+    })
+
+    it.each([
+      ['vidé', ''],
+      ['remplacé', '1A00915820399'],
+    ])('efface les informations quand on quitte le champ %s, sans toucher à l’accusé', async (_, nouveauNumero) => {
+      const suivi = reactive(
+        makeSuivi('1A00915820380', {
+          laposte_statut_code: 'RE1',
+          laposte_est_final: true,
+          ar_statut: 'npai',
+          ar_recu: true,
+        })
+      )
+      const wrapper = mountStep(suivi)
+      const champ = wrapper.find('input[placeholder^="ex. :"]')
+
+      await champ.setValue(nouveauNumero)
+      expect(suivi.numero_suivi_lettre).toBe('1A00915820380')
+      expect(suivi.ar_statut).toBe('npai')
+
+      await champ.trigger('blur')
+      await flushPromises()
+      expect(suivi.numero_suivi_lettre).toBe(nouveauNumero)
+      expect(suivi.ar_statut).toBe('')
+      expect(suivi.ar_recu).toBe(true)
+      expect(wrapper.find('[data-testid="suivi-saisie"]').exists()).toBe(true)
+    })
+
+    it('ne perd rien si le numéro est retapé à l’identique', async () => {
+      const suivi = reactive(
+        makeSuivi('1A00915820380', {
+          laposte_statut_code: 'DI1',
+          laposte_est_final: true,
+          ar_statut: 'distribue',
+          ar_presentation_date: daysAgo(70),
+        })
+      )
+      const champ = mountStep(suivi).find('input[placeholder^="ex. :"]')
+      await champ.setValue('')
+      await champ.setValue('1A00915820380')
+      await champ.trigger('blur')
+      await flushPromises()
+      expect(suivi.ar_statut).toBe('distribue')
+    })
+
+    it('remplace la saisie par la réponse de La Poste et annonce le résultat', async () => {
       const suiviStore = useSuiviStore()
       const spy = vi.spyOn(suiviStore, 'refreshLaPosteTracking').mockResolvedValue({
         laposte_statut_code: 'DI1',
-        laposte_statut_libelle: 'Distribué au destinataire',
         laposte_est_final: true,
-        laposte_erreur: '',
         ar_statut: 'distribue',
         ar_presentation_date: '2026-12-04',
-        ar_recu: true,
       })
-
-      const suivi = makeSuivi('1A00915820380', {
-        laposte_est_final: true,
-        ar_statut: 'refuse',
-        ar_presentation_date: '2026-11-10',
-      })
-      const wrapper = mount(NotificationStep, {
-        props: {
-          suivi,
-          lettreInfoUrl: '/api/lettre-info/1',
-          constatationId: 42,
-        },
-        global: {
-          stubs: defaultStubs,
-        },
-      })
-
-      const btn = wrapper.find('[data-testid="laposte-refresh-btn"]')
-      expect(btn.exists()).toBe(true)
-      await btn.trigger('click')
+      const suivi = reactive(
+        makeSuivi('1A00915820380', {
+          laposte_est_final: true,
+          ar_statut: 'refuse',
+          ar_presentation_date: '2026-11-10',
+        })
+      )
+      const wrapper = mountStep(suivi)
+      await wrapper.find('[data-testid="laposte-refresh-btn"]').trigger('click')
       await flushPromises()
 
       expect(spy).toHaveBeenCalledWith(42, { force: true })
       expect(suivi.ar_statut).toBe('distribue')
       expect(suivi.ar_presentation_date).toBe('2026-12-04')
-      expect(wrapper.find('[data-testid="laposte-status-info"]').text()).toContain(
-        'Distribué au destinataire'
-      )
-      const updatedInfo = wrapper.find('[data-testid="laposte-updated-info"]')
-      expect(updatedInfo.exists()).toBe(true)
-      expect(updatedInfo.text()).toContain("statut de l'accusé réception")
-      expect(updatedInfo.text()).toContain('date de présentation')
+      expect(suivi.ar_recu).toBe(false)
+      expect(wrapper.find('[role="status"]').text()).toBe('Suivi actualisé : Distribué.')
     })
 
-    it('permet de remettre le statut ar_statut à non sélectionné et affiche l’aide contextuelle', async () => {
-      const suivi = makeSuivi('')
-      const wrapper = mount(NotificationStep, {
-        props: {
-          suivi,
-          lettreInfoUrl: '/api/lettre-info/1',
-          constatationId: 1,
-        },
-        global: {
-          stubs: defaultStubs,
-        },
-      })
+    it.each([
+      ['distribue', 'Date de remise ou de retrait'],
+      ['refuse', 'Date du refus'],
+      ['non_reclame', 'Date de première présentation'],
+    ])('précise la date attendue pour le statut %s', (statut, expectedHint) => {
+      const wrapper = mountStep(makeSuivi('', { ar_statut: statut }))
+      expect(wrapper.find('[data-testid="date-debut-aide"]').text()).toContain(expectedHint)
+    })
 
-      const select = wrapper.find('[data-testid="ar-statut-select"]')
-      expect(select.exists()).toBe(true)
-      const options = select.findAll('option').map((o) => ({
-        text: o.text(),
-        value: o.attributes('value'),
-        disabled: o.attributes('disabled') !== undefined,
-      }))
-      expect(options).toEqual([
-        { text: 'Non sélectionné', value: '', disabled: false },
-        { text: 'Distribué', value: 'distribue', disabled: false },
-        { text: 'Refusé', value: 'refuse', disabled: false },
-        { text: 'Non réclamé', value: 'non_reclame', disabled: false },
-        { text: 'NPAI', value: 'npai', disabled: false },
-      ])
-      expect(wrapper.find('[data-testid="ar-statut-hint"]').exists()).toBe(false)
-
-      const expectedHints: Record<string, string> = {
-        distribue: 'Remis au destinataire au 1er passage ou retiré au guichet',
-        refuse: 'Le destinataire a refusé le pli lors de la présentation',
-        non_reclame:
-          "Pli avisé mais non retiré au bureau de poste dans le délai imparti (retourné à l'expéditeur)",
-        npai: "N'habite pas à l'adresse indiquée, ou adresse incorrecte / incomplète",
-      }
-
-      for (const [statut, expectedHint] of Object.entries(expectedHints)) {
-        await wrapper.setProps({ suivi: makeSuivi('', { ar_statut: statut }) })
-        const hint = wrapper.find('[data-testid="ar-statut-hint"]')
-        expect(hint.exists()).toBe(true)
-        expect(hint.text()).toBe(expectedHint)
-      }
+    it('masque la date de début quand l’adresse est incorrecte', () => {
+      const wrapper = mountStep(makeSuivi('', { ar_statut: 'npai' }))
+      expect(wrapper.find('[data-testid="date-debut-aide"]').exists()).toBe(false)
+      expect(wrapper.find('[data-testid="contradictoire"]').text()).toContain(
+        'recherchez une autre adresse'
+      )
     })
   })
 })

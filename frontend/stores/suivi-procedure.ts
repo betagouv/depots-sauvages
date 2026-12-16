@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import { reactive, ref } from 'vue'
+import { isContradictoireEnCours, isDecisionPrise } from '../utils/procedure'
 import { API_URL, fetchResource, patchResource, postResource } from '../services/api'
 
 export interface ConflictDetails {
@@ -19,12 +20,12 @@ export interface SuiviProcedure {
 
   // Étape 2 : Notification
   lettre_envoyee: boolean
-  lettre_envoyee_date: string
+  lettre_envoyee_date: string | null
   numero_suivi_lettre: string
   copie_archives: boolean
   ar_recu: boolean
   ar_statut: string
-  ar_presentation_date: string
+  ar_presentation_date: string | null
 
   // Étape 4 : Actions selon décision
   montant_fixe: boolean
@@ -91,6 +92,39 @@ export const createEmptySuivi = (): SuiviProcedure => ({
 })
 
 /**
+ * La Poste is the reference: its answer replaces the fields, including with empty values
+ * (a held letter has no start date yet). Without an answer, the agent's input is kept.
+ */
+export const applyLaPosteFields = (suivi: SuiviProcedure, res: Partial<SuiviProcedure>) => {
+  suivi.laposte_statut_code = res.laposte_statut_code ?? ''
+  suivi.laposte_statut_libelle = res.laposte_statut_libelle ?? ''
+  suivi.laposte_statut_date = res.laposte_statut_date ?? null
+  suivi.laposte_est_final = Boolean(res.laposte_est_final)
+  suivi.laposte_derniere_synchro = res.laposte_derniere_synchro ?? null
+  suivi.laposte_erreur = res.laposte_erreur ?? ''
+  if (suivi.laposte_erreur || !suivi.laposte_statut_code) return
+  suivi.lettre_envoyee_date = res.lettre_envoyee_date ?? null
+  suivi.ar_statut = res.ar_statut ?? ''
+  suivi.ar_presentation_date = res.ar_presentation_date ?? null
+}
+
+/** Drops what was known about the previous letter when its tracking number changes. */
+export const clearLaPosteFields = (suivi: SuiviProcedure) => {
+  suivi.laposte_erreur = ''
+  const describesPreviousLetter = suivi.laposte_statut_code || suivi.ar_statut === 'npai'
+  if (!describesPreviousLetter) return
+  suivi.laposte_statut_code = ''
+  suivi.laposte_statut_libelle = ''
+  suivi.laposte_statut_date = null
+  suivi.laposte_est_final = false
+  suivi.laposte_derniere_synchro = null
+  if (isDecisionPrise(suivi)) return
+  suivi.lettre_envoyee_date = null
+  suivi.ar_statut = ''
+  suivi.ar_presentation_date = null
+}
+
+/**
  * Indicates whether a procedure tracking section is completed based solely on user input.
  * Shared rule between the "Fait" badges on the tracking page and columns in "Mes procédures" dashboard.
  * Step 0 (constatation) is not handled here as it relies on stepper navigation.
@@ -113,7 +147,8 @@ export const isSuiviStepCompleted = (
       }
       return (
         suivi.lettre_envoyee &&
-        Boolean(suivi.lettre_envoyee_date) &&
+        // La Poste does not always give the sending date, and the field is then read-only
+        (Boolean(suivi.lettre_envoyee_date) || Boolean(suivi.laposte_est_final)) &&
         suivi.ar_recu &&
         Boolean(suivi.ar_statut) &&
         (suivi.ar_statut === 'npai' || Boolean(suivi.ar_presentation_date))
@@ -184,7 +219,8 @@ export const isSuiviStepUnlocked = (
       return false
     }
   }
-  return true
+  // A decision already made stays editable
+  return stepIndex < 3 || isDecisionPrise(suivi) || !isContradictoireEnCours(suivi)
 }
 
 export const useSuiviStore = defineStore('suiviProcedure', () => {
@@ -406,30 +442,7 @@ export const useSuiviStore = defineStore('suiviProcedure', () => {
           const current = procedures[key]
           if (current) {
             const wasDirty = isDirty(key)
-            current.laposte_statut_code = res.laposte_statut_code ?? ''
-            current.laposte_statut_libelle = res.laposte_statut_libelle ?? ''
-            current.laposte_statut_date = res.laposte_statut_date ?? null
-            current.laposte_est_final = Boolean(res.laposte_est_final)
-            current.laposte_derniere_synchro = res.laposte_derniere_synchro ?? null
-            current.laposte_erreur = res.laposte_erreur ?? ''
-
-            const forceUpdate = Boolean(options?.force)
-            // Merge populated business fields: overwrite on explicit force refresh, fill empty fields only otherwise
-            if (res.lettre_envoyee && !current.lettre_envoyee) {
-              current.lettre_envoyee = true
-            }
-            if (res.lettre_envoyee_date && (forceUpdate || !current.lettre_envoyee_date)) {
-              current.lettre_envoyee_date = res.lettre_envoyee_date
-            }
-            if (res.ar_recu && !current.ar_recu) {
-              current.ar_recu = true
-            }
-            if (res.ar_statut && (forceUpdate || !current.ar_statut)) {
-              current.ar_statut = res.ar_statut
-            }
-            if (res.ar_presentation_date && (forceUpdate || !current.ar_presentation_date)) {
-              current.ar_presentation_date = res.ar_presentation_date
-            }
+            applyLaPosteFields(current, res)
             if (res.modified) {
               lastSyncedModified[key] = res.modified
               current.modified = res.modified
