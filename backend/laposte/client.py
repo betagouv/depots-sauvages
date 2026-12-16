@@ -7,16 +7,19 @@ from django.conf import settings
 from django.utils import timezone
 from django.utils.dateparse import parse_date, parse_datetime
 
+from backend.laposte.constants import (
+    ERROR_INVALID_FORMAT,
+    ERROR_NOT_FOUND,
+    ERROR_UNAVAILABLE,
+    FINAL_DECISIONS,
+)
+
 logger = logging.getLogger(__name__)
 
 LAPOSTE_API_URL = "https://api.laposte.fr/suivi/v2/idships/{tracking_number}"
 LAPOSTE_DEFAULT_TIMEOUT = 5
 LAPOSTE_REPAIR_REGEX = re.compile(r"([0-9][A-Z0-9]{14})$")
 LAPOSTE_VALID_REGEX = re.compile(r"^[A-Z0-9]{11,15}$")
-
-ERROR_INVALID_FORMAT = "format_invalide"
-ERROR_NOT_FOUND = "introuvable"
-ERROR_UNAVAILABLE = "indisponible"
 
 
 def parse_datetime_value(value):
@@ -155,8 +158,6 @@ def analyze_laposte_tracking(payload):
         elif code == "DI2":
             ar_recu = True
             is_final = True
-    if not is_final and first_md3_date is not None and ar_presentation_date is None:
-        ar_presentation_date = first_md3_date
     return {
         "lettre_envoyee_date": lettre_envoyee_date,
         "ar_presentation_date": ar_presentation_date,
@@ -179,21 +180,29 @@ def sync_laposte_tracking(suivi, force=False):
     if not force and suivi.laposte_est_final:
         return False
     payload, error = fetch_laposte_tracking(tracking_number, api_key=api_key)
-    suivi.laposte_derniere_synchro = timezone.now()
     suivi.laposte_erreur = error
     if payload and not error:
         result = analyze_laposte_tracking(payload)
+        suivi.laposte_derniere_synchro = timezone.now()
         suivi.laposte_statut_code = result["status_code"]
         suivi.laposte_statut_libelle = result["status_label"]
         suivi.laposte_statut_date = result["status_date"]
         suivi.laposte_est_final = result["is_final"]
-        if result["lettre_envoyee_date"] and (force or not suivi.lettre_envoyee_date):
-            suivi.lettre_envoyee_date = result["lettre_envoyee_date"]
-        if result["ar_presentation_date"] and (force or not suivi.ar_presentation_date):
-            suivi.ar_presentation_date = result["ar_presentation_date"]
-        if result["ar_statut"] and (force or not suivi.ar_statut):
-            suivi.ar_statut = result["ar_statut"]
-        if result["ar_recu"] and not suivi.ar_recu:
-            suivi.ar_recu = True
+        # A decision already relies on the recorded dates: never change them afterwards
+        if suivi.decision_poursuite not in FINAL_DECISIONS:
+            apply_laposte_result(suivi, result)
+    elif not suivi.laposte_statut_code:
+        suivi.laposte_derniere_synchro = timezone.now()
     suivi.save()
     return not bool(error)
+
+
+def apply_laposte_result(suivi, result):
+    if result["lettre_envoyee_date"]:
+        suivi.lettre_envoyee_date = result["lettre_envoyee_date"]
+    # Final event without a readable reason: the agent's input is the only information available
+    if result["is_final"] and not result["ar_statut"]:
+        return
+    suivi.ar_statut = result["ar_statut"]
+    if result["ar_presentation_date"] or not result["is_final"] or result["ar_statut"] == "npai":
+        suivi.ar_presentation_date = result["ar_presentation_date"]

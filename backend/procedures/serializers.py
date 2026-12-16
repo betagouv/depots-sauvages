@@ -26,6 +26,8 @@ class SuiviProcedureResumeSerializer(serializers.ModelSerializer):
             "ar_recu",
             "ar_statut",
             "ar_presentation_date",
+            "laposte_statut_code",
+            "laposte_est_final",
             "decision_poursuite",
             "montant_fixe",
             "montant_amende",
