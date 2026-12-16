@@ -102,6 +102,10 @@
                 :constatation-id="procedureData.id"
                 :disabled="locked"
               />
+              <EncartClotureAnticipee
+                v-if="etapeEncartCloture === 2"
+                @cloturer="ouvrirModaleCloture"
+              />
             </template>
             <template v-if="hasProcedure" #step-3="{ locked }">
               <SuiviDecision
@@ -122,6 +126,10 @@
                 :constatation-id="procedureData.id"
                 :disabled="locked"
               />
+              <EncartClotureAnticipee
+                v-if="etapeEncartCloture === 3"
+                @cloturer="ouvrirModaleCloture"
+              />
             </template>
             <template v-if="hasProcedure" #step-4="{ locked }">
               <SuiviActions
@@ -140,6 +148,10 @@
                 :constatation-id="procedureData.id"
                 :disabled="locked"
                 @back-to-decision="activeStep = 3"
+              />
+              <EncartClotureAnticipee
+                v-if="etapeEncartCloture === 5"
+                @cloturer="ouvrirModaleCloture"
               />
             </template>
           </StepperProcedure>
@@ -176,6 +188,7 @@ import { useRoute, useRouter } from 'vue-router'
 
 import StepperProcedure from '../components/StepperProcedure.vue'
 import Chargement from '../components/procedures/Chargement.vue'
+import EncartClotureAnticipee from '../components/procedures/EncartClotureAnticipee.vue'
 import Metadata from '../components/procedures/Metadata.vue'
 import ModaleClotureAnticipee from '../components/procedures/ModaleClotureAnticipee.vue'
 import ConflictResolutionModal from '../components/shared/ConflictResolutionModal.vue'
@@ -277,6 +290,13 @@ const peutCloturerAvantLaFin = computed(
   () => hasProcedure.value && !suiviProcedure.value.dossier_archive
 )
 provide(DOSSIER_CLOTURE, estClotureAnticipee)
+
+// Without an identified author, the closing section only appears later: use the last visible step
+const etapeEncartCloture = computed(() => {
+  if (!peutCloturerAvantLaFin.value) return null
+  if (auteurIdentifie.value) return 5
+  return suiviProcedure.value.identification_reussie === null ? 2 : 3
+})
 
 const modaleClotureOuverte = ref(false)
 const clotureEnCours = ref(false)
