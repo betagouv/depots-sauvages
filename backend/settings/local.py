@@ -128,3 +128,4 @@ CHATBOT_STAFF_ONLY = env.bool("CHATBOT_STAFF_ONLY", default=False)
 
 # API La Poste Suivi v2
 LAPOSTE_API_KEY = env("LAPOSTE_API_KEY", default="")
+LAPOSTE_SIMULATION = env.bool("LAPOSTE_SIMULATION", default=False)

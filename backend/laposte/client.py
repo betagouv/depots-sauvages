@@ -13,6 +13,7 @@ from backend.laposte.constants import (
     ERROR_UNAVAILABLE,
     FINAL_DECISIONS,
 )
+from backend.laposte.simulation import simulate_laposte_tracking
 
 logger = logging.getLogger(__name__)
 
@@ -59,6 +60,11 @@ def normalize_tracking_number(tracking_number):
 
 
 def fetch_laposte_tracking(tracking_number, api_key=None, timeout=LAPOSTE_DEFAULT_TIMEOUT):
+    if getattr(settings, "LAPOSTE_SIMULATION", False):
+        normalized_number = normalize_tracking_number(tracking_number)
+        if not normalized_number:
+            return None, ERROR_INVALID_FORMAT
+        return simulate_laposte_tracking(normalized_number)
     key = api_key if api_key is not None else getattr(settings, "LAPOSTE_API_KEY", "")
     if not key:
         return None, ""
@@ -171,8 +177,9 @@ def analyze_laposte_tracking(payload):
 
 
 def sync_laposte_tracking(suivi, force=False):
+    simulation = getattr(settings, "LAPOSTE_SIMULATION", False)
     api_key = getattr(settings, "LAPOSTE_API_KEY", "")
-    if not api_key:
+    if not api_key and not simulation:
         return False
     tracking_number = (getattr(suivi, "numero_suivi_lettre", "") or "").strip()
     if not tracking_number:
