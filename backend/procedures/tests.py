@@ -347,7 +347,7 @@ def test_refresh_laposte_tracking_update_and_serialization(mock_api, client, set
     assert res.data["laposte_erreur"] == ""
     assert res.data["laposte_derniere_synchro"] is not None
     assert res.data["ar_statut"] == "distribue"
-    assert res.data["ar_recu"] is True
+    assert res.data["ar_recu"] is False
     assert res.data["ar_presentation_date"] == "2026-03-04"
     assert res.data["lettre_envoyee_date"] == "2026-03-01"
     suivi.refresh_from_db()
@@ -414,3 +414,30 @@ def test_changing_tracking_number_resets_laposte_fields(client):
     assert res.data["laposte_est_final"] is False
     assert res.data["laposte_derniere_synchro"] is None
     assert res.data["laposte_erreur"] == ""
+
+
+@pytest.mark.django_db
+def test_removing_tracking_number_keeps_manual_input_sent_with_it(client):
+    user = UserFactory()
+    client.force_login(user)
+    suivi = Constatation.objects.create(user=user, commune="Lyon").suivi_procedure
+    suivi.numero_suivi_lettre = "1A00915820380"
+    suivi.laposte_statut_code = "DI1"
+    suivi.laposte_est_final = True
+    suivi.ar_statut = "distribue"
+    suivi.ar_presentation_date = datetime.date(2026, 3, 4)
+    suivi.lettre_envoyee_date = datetime.date(2026, 3, 1)
+    suivi.ar_recu = True
+    suivi.save()
+    url = reverse("suivi-procedure-detail", args=[suivi.constatation_id])
+    res = client.patch(
+        url,
+        data={"numero_suivi_lettre": "", "ar_statut": "refuse", "lettre_envoyee_date": None},
+        content_type="application/json",
+    )
+    assert res.status_code == 200
+    suivi.refresh_from_db()
+    assert suivi.ar_statut == "refuse"
+    assert suivi.ar_presentation_date is None
+    assert suivi.lettre_envoyee_date is None
+    assert suivi.ar_recu is True

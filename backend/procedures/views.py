@@ -10,6 +10,7 @@ from backend.constatations.concurrency import check_optimistic_lock
 from backend.constatations.models import Constatation
 from backend.constatations.views import get_user_constatations_queryset
 from backend.laposte.client import sync_laposte_tracking
+from backend.laposte.constants import FINAL_DECISIONS
 from backend.procedures.models import SuiviProcedure
 from backend.procedures.serializers import SuiviProcedureSerializer, SuiviProcedureStaffSerializer
 
@@ -87,6 +88,20 @@ class SuiviProcedureViewSet(
                     "laposte_erreur": "",
                 }
             )
+            # The recorded information described the previous letter
+            instance = serializer.instance
+            describes_previous_letter = instance.laposte_statut_code or instance.ar_statut == "npai"
+            if describes_previous_letter and instance.decision_poursuite not in FINAL_DECISIONS:
+                previous = {
+                    "lettre_envoyee_date": None,
+                    "ar_statut": "",
+                    "ar_presentation_date": None,
+                }
+                for field, empty_value in previous.items():
+                    known_value = getattr(instance, field)
+                    # A different value in the same request is the agent's own input
+                    if serializer.validated_data.get(field, known_value) == known_value:
+                        extra_kwargs[field] = empty_value
         serializer.save(**extra_kwargs)
 
     @action(detail=True, methods=["post"], url_path="actualiser-suivi-laposte")
