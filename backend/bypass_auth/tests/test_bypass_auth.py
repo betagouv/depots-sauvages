@@ -51,6 +51,7 @@ def test_disabled_by_default(client, settings, test_users):
 def test_login_success_for_regular_user(client, settings, test_users):
     regular_user, staff_user, superuser = test_users
     settings.BYPASS_AUTH_ENABLED = True
+    settings.BYPASS_AUTH_ALLOWED_EMAILS = []
     login_url = reverse("bypass-auth-login")
     response = client.post(login_url, {"email": regular_user.username})
     assert response.status_code == status.HTTP_200_OK
@@ -75,3 +76,32 @@ def test_login_denied_for_privileged_users(client, settings, test_users):
     # Try superuser
     response = client.post(login_url, {"email": superuser.username})
     assert response.status_code == status.HTTP_403_FORBIDDEN
+
+
+@pytest.mark.django_db
+def test_login_restricted_to_allowed_emails(client, settings, test_users):
+    regular_user, staff_user, superuser = test_users
+    settings.BYPASS_AUTH_ENABLED = True
+    login_url = reverse("bypass-auth-login")
+    settings.BYPASS_AUTH_ALLOWED_EMAILS = ["demo@example.com"]
+    response = client.post(login_url, {"email": regular_user.username})
+    assert response.status_code == status.HTTP_403_FORBIDDEN
+    # The list never opens privileged accounts
+    settings.BYPASS_AUTH_ALLOWED_EMAILS = [regular_user.username, staff_user.username]
+    response = client.post(login_url, {"email": staff_user.username})
+    assert response.status_code == status.HTTP_403_FORBIDDEN
+    response = client.post(login_url, {"email": regular_user.username})
+    assert response.status_code == status.HTTP_200_OK
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "env_name, expected",
+    [("prod", 403), ("PRODUCTION", 403), ("staging", 200)],
+)
+def test_login_blocked_in_production_only(client, settings, test_users, env_name, expected):
+    settings.BYPASS_AUTH_ENABLED = True
+    settings.BYPASS_AUTH_ALLOWED_EMAILS = ["user@example.com"]
+    settings.ENV_NAME = env_name
+    response = client.post(reverse("bypass-auth-login"), {"email": "user@example.com"})
+    assert response.status_code == expected

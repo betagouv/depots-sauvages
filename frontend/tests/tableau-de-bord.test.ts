@@ -77,6 +77,21 @@ describe('Rangement des dossiers en colonnes', () => {
     expect(placement.action.to).toBe('/suivi-procedure/1?etape=1')
   })
 
+  it('range un dossier clôturé avant la fin dans « Clôturé », quelle que soit son étape', () => {
+    for (const auteur_identifie of [true, false]) {
+      const placement = getPlacementProcedure(
+        dossier(
+          { ...ENVOYE, dossier_archive: true, cloture_anticipee_motif: 'doublon' },
+          { auteur_identifie }
+        )
+      )
+      expect(placement.colonne).toBe('cloture')
+      expect(placement.issue).toBe('Doublon')
+      expect(placement.info).toBe('Clôturé avant la fin')
+      expect(placement.action.label).toBeUndefined()
+    }
+  })
+
   it('range un dossier signé mais non envoyé dans « Lettre à envoyer »', () => {
     expect(getPlacementProcedure(dossier(SIGNE)).colonne).toBe('lettre_a_envoyer')
   })

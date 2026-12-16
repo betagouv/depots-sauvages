@@ -51,6 +51,7 @@ class StatsSuiviProcedure(SuiviProcedureBaseModel, TrackingBaseModel):
     stats_anonymize = {
         "observations_internes": anonymize_text,
         "notes_traitement": anonymize_text,
+        "cloture_anticipee_precisions": anonymize_text,
     }
 
     class Meta:

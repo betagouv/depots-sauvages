@@ -5,6 +5,7 @@ import {
   isSuiviStepCompleted,
   type SuiviProcedure,
 } from '../stores/suivi-procedure'
+import { getMotifClotureLabel } from './cloture-anticipee'
 import { calculateContradictoire } from './procedure'
 
 /**
@@ -87,6 +88,16 @@ export const getPlacementProcedure = (procedure: ProcedureOverview): PlacementPr
       libelle: 'Brouillon',
       alertes: [],
       action: { label: 'Reprendre la constatation', to: `/constatation/${procedure.id}` },
+    }
+  }
+
+  if (suivi.cloture_anticipee_motif) {
+    return {
+      colonne: 'cloture',
+      issue: getMotifClotureLabel(suivi.cloture_anticipee_motif),
+      info: 'Clôturé avant la fin',
+      alertes: [],
+      action: { to: getSuiviProcedureUrl(procedure.id) },
     }
   }
 

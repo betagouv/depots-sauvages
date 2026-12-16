@@ -77,6 +77,7 @@ L'Assistant IA intègre des mesures de protection transverses pour assister les 
   1. Il est formellement bloqué si la variable `ENV_NAME` contient la chaîne `"prod"`.
   2. Il interdit la connexion aux comptes d'administration (`is_staff=True` ou `is_superuser=True`), limitant tout risque d'accès non autorisé si le bypass venait à être activé par erreur.
   3. **Blocage systématique des endpoints** : Si le paramètre `BYPASS_AUTH_ENABLED` est désactivé (ce qui est le cas par défaut et forcé en production), toutes les requêtes vers les endpoints de bypass d'authentification (`/api/bypass-auth/config/` et `/api/bypass-auth/login/`) sont interceptées au niveau de la classe de base commune et lèvent immédiatement une exception `404 Not Found`. Cela élimine tout risque d'accès réseau ou d'énumération de comptes.
+  4. **Liste des comptes autorisés** : si la variable `BYPASS_AUTH_ALLOWED_EMAILS` est renseignée (adresses séparées par des virgules), seuls ces comptes peuvent utiliser le bypass. À renseigner **obligatoirement** avant de partager une review app : sa base est une copie de celle de l'application parente.
 
 ---
 
