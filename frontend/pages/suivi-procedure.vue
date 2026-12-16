@@ -157,6 +157,7 @@ import { API_URLS, fetchResource, getUserInfo } from '../services/api'
 import { getDocConstatUrl, getLettreInfoUrl } from '../services/urls'
 import { useSuiviStore } from '../stores/suivi-procedure'
 import { debounce } from '../utils/debounce'
+import { calculateContradictoire, isContradictoireEnCours } from '../utils/procedure'
 import { getStepTitles } from '../utils/procedure-steps'
 import { openTallyPopup } from '../utils/tally'
 
@@ -239,6 +240,13 @@ const isStepUnlocked = (index: number) =>
     auteurIdentifie: auteurIdentifie.value,
   })
 
+// Nothing left to do before this step except waiting: say until when
+const attenteContradictoire = computed(() => {
+  if (!getStepStatus(2) || !isContradictoireEnCours(suiviProcedure.value)) return undefined
+  const { dateDecision } = calculateContradictoire(suiviProcedure.value.ar_presentation_date)
+  return `Possible à partir du ${dateDecision}`
+})
+
 const steps = computed(() => {
   if (!constatationId.value) return []
 
@@ -278,7 +286,12 @@ const steps = computed(() => {
     { title: titles[0], completed: getStepStatus(0), locked: false },
     { title: titles[1], completed: getStepStatus(1), locked: !isStepUnlocked(1) },
     { title: titles[2], completed: getStepStatus(2), locked: !isStepUnlocked(2) },
-    { title: titles[3], completed: getStepStatus(3), locked: !isStepUnlocked(3) },
+    {
+      title: titles[3],
+      completed: getStepStatus(3),
+      locked: !isStepUnlocked(3),
+      lockedLabel: attenteContradictoire.value,
+    },
     { title: titles[4], completed: getStepStatus(4), locked: !isStepUnlocked(4) },
     { title: titles[5], completed: getStepStatus(5), locked: !isStepUnlocked(5) },
   ]

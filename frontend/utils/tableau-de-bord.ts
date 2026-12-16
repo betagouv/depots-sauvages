@@ -6,6 +6,7 @@ import {
   type SuiviProcedure,
 } from '../stores/suivi-procedure'
 import { calculateContradictoire } from './procedure'
+import { isCourrierEnGarde, isOlderThanHistory } from './suivi-courrier'
 
 /**
  * "Mes procédures" dashboard: files placement across columns.
@@ -65,6 +66,7 @@ const formatMontant = (montant: number | string | null | undefined) => {
 
 const finContradictoire = (joursRestants: number, dateFin: string | null) => {
   const date = dateFin ? ` (${dateFin.slice(0, 5)})` : ''
+  if (joursRestants === 0) return `Fin du contradictoire aujourd'hui${date}`
   if (joursRestants === 1) return `Fin du contradictoire dans 1 jour${date}`
   return `Fin du contradictoire dans ${joursRestants} jours${date}`
 }
@@ -72,7 +74,8 @@ const finContradictoire = (joursRestants: number, dateFin: string | null) => {
 const etapesNotificationRestantes = (suivi: SuiviProcedure) => {
   const restantes: string[] = []
   if (!suivi.lettre_envoyee_date) restantes.push("date d'envoi")
-  if (!suivi.ar_recu || !suivi.ar_statut) restantes.push("statut de l'accusé de réception")
+  if (!suivi.ar_statut) restantes.push("statut de l'accusé de réception")
+  if (!suivi.ar_recu) restantes.push("accusé de réception à archiver")
   return restantes
 }
 
@@ -135,10 +138,24 @@ export const getPlacementProcedure = (procedure: ProcedureOverview): PlacementPr
     }
   }
 
-  const alerteAr = suivi.ar_recu ? AR_STATUT_ALERTES[suivi.ar_statut] : undefined
-  const npai = suivi.ar_recu && suivi.ar_statut === 'npai'
+  const alerteAr = AR_STATUT_ALERTES[suivi.ar_statut]
+  const npai = suivi.ar_statut === 'npai'
 
-  if (!npai && !(suivi.ar_recu && suivi.ar_presentation_date)) {
+  if (!npai && !suivi.ar_presentation_date) {
+    const suiviEnCours =
+      suivi.laposte_statut_code &&
+      !suivi.laposte_est_final &&
+      !isOlderThanHistory(suivi.lettre_envoyee_date)
+    if (suiviEnCours) {
+      return {
+        colonne: 'attente_reception',
+        info: isCourrierEnGarde(suivi)
+          ? 'Courrier en garde, à attendre'
+          : "Courrier en cours d'acheminement",
+        alertes: [],
+        action: { to: versSection(procedure, 2) },
+      }
+    }
     return {
       colonne: 'attente_reception',
       alertes: [],
@@ -148,7 +165,7 @@ export const getPlacementProcedure = (procedure: ProcedureOverview): PlacementPr
 
   if (!npai) {
     const contradictoire = calculateContradictoire(suivi.ar_presentation_date)
-    if (contradictoire.joursRestants > 0) {
+    if (!contradictoire.isExpired) {
       return {
         colonne: 'contradictoire',
         info: finContradictoire(contradictoire.joursRestants, contradictoire.dateFin),
@@ -162,7 +179,7 @@ export const getPlacementProcedure = (procedure: ProcedureOverview): PlacementPr
         alertes: [
           `Contradictoire terminé — étape restante : ${etapesNotificationRestantes(suivi).join(', ')}`,
         ],
-        action: { label: 'Garder une copie pour archive', to: versSection(procedure, 2) },
+        action: { label: "Compléter l'étape", to: versSection(procedure, 2) },
       }
     }
   } else if (!fait(2)) {
@@ -172,7 +189,7 @@ export const getPlacementProcedure = (procedure: ProcedureOverview): PlacementPr
         'Courrier revenu (NPAI)',
         `Étape restante : ${etapesNotificationRestantes(suivi).join(', ')}`,
       ],
-      action: { label: 'Garder une copie pour archive', to: versSection(procedure, 2) },
+      action: { label: "Compléter l'étape", to: versSection(procedure, 2) },
     }
   }
 

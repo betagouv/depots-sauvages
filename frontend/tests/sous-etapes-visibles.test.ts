@@ -64,7 +64,7 @@ describe('Notification : auto-cochage', () => {
   it('montre la date d’envoi et le statut AR sans cochage préalable', () => {
     const { wrapper } = mountNotification()
     expect(wrapper.text()).toContain("Date d'envoi du courrier")
-    expect(wrapper.text()).toContain("Statut de l'accusé réception")
+    expect(wrapper.text()).toContain("Statut de l'accusé de réception")
   })
 
   it('coche « lettre envoyée » à la saisie de la date et envoie un seul événement', async () => {
@@ -83,12 +83,12 @@ describe('Notification : auto-cochage', () => {
     expect(trackCalls('notification_auteur_envoyee')).toHaveLength(1)
   })
 
-  it('coche « AR reçu » au choix du statut et envoie un seul événement', async () => {
+  it('ne coche jamais « AR reçu » au choix du statut : la case atteste d’une preuve archivée', async () => {
     const { suivi } = mountNotification()
     suivi.ar_statut = 'npai'
     await nextTick()
-    expect(suivi.ar_recu).toBe(true)
-    expect(trackCalls('accuse_reception_enregistre')).toHaveLength(1)
+    expect(suivi.ar_recu).toBe(false)
+    expect(trackCalls('accuse_reception_enregistre')).toHaveLength(0)
   })
 
   it('ne décoche jamais la case quand on vide le champ', async () => {
