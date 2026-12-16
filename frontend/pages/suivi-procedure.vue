@@ -60,6 +60,15 @@
                 <span class="fr-icon-edit-line fr-mr-1w" aria-hidden="true"></span>
                 Modifier la constatation
               </DsfrButton>
+              <DsfrButton
+                v-if="peutCloturerAvantLaFin"
+                tertiary
+                class="fr-ml-md-2w fr-mt-2w fr-mt-md-0"
+                @click="ouvrirModaleCloture"
+              >
+                <span class="fr-icon-archive-line fr-mr-1w" aria-hidden="true"></span>
+                Clôturer le dossier avant la fin
+              </DsfrButton>
             </div>
           </header>
 
