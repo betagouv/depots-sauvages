@@ -115,6 +115,7 @@ if not LOGIN_REQUIRED:
 
 # Bypass Auth Configuration for local testing
 BYPASS_AUTH_ENABLED = env.bool("BYPASS_AUTH_ENABLED", default=False)
+BYPASS_AUTH_ALLOWED_EMAILS = env.list("BYPASS_AUTH_ALLOWED_EMAILS", default=[])
 
 if BYPASS_AUTH_ENABLED:
     AUTHENTICATION_BACKENDS.insert(0, "backend.bypass_auth.auth.BypassAuthBackend")

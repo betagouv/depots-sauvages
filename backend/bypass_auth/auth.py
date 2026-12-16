@@ -15,9 +15,14 @@ class BypassAuthBackend(BaseBackend):
         if not getattr(settings, "BYPASS_AUTH_ENABLED"):
             return None
         env_name = getattr(settings, "ENV_NAME", "")
-        if "prod" in env_name:
+        if "prod" in env_name.lower():
             return None
         if not email:
+            return None
+        # Review apps copy their parent database: without this list, anyone knowing the
+        # address of a real user could open that user's records.
+        allowed_emails = getattr(settings, "BYPASS_AUTH_ALLOWED_EMAILS", [])
+        if allowed_emails and email not in allowed_emails:
             return None
         return User.objects.filter(username=email, is_staff=False, is_superuser=False).first()
 

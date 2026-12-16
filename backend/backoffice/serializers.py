@@ -51,6 +51,8 @@ class BackofficeSuiviProcedureSerializer(serializers.ModelSerializer):
             "titre_recette_confirme",
             "montant_recouvre",
             "dossier_archive",
+            "cloture_anticipee_motif",
+            "cloture_anticipee_precisions",
             "statut_traitement",
             "modified",
         ]

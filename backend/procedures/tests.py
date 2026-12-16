@@ -277,3 +277,60 @@ def test_suivi_procedure_optimistic_locking(client):
     suivi.refresh_from_db()
     assert suivi.lettre_signe is True
     assert suivi.updated_by == bob
+
+
+@pytest.mark.django_db
+def test_early_closure_freezes_then_reopens(client):
+    user = UserFactory()
+    client.force_login(user)
+    constatation = Constatation.objects.create(user=user, commune="Rennes")
+    url = reverse("suivi-procedure-detail", args=[constatation.id])
+
+    def patch(data):
+        return client.patch(url, data, content_type="application/json")
+
+    assert patch({"cloture_anticipee_motif": "inconnu"}).status_code == 400
+
+    res = patch(
+        {"cloture_anticipee_motif": "doublon", "cloture_anticipee_precisions": "Voir n° 12"}
+    )
+    assert res.status_code == status.HTTP_200_OK
+    suivi = SuiviProcedure.objects.get(constatation=constatation)
+    assert suivi.dossier_archive is True
+    assert suivi.cloture_anticipee_le is not None
+
+    assert patch({"lettre_envoyee": True}).status_code == status.HTTP_400_BAD_REQUEST
+    assert patch({"dossier_archive": False}).status_code == status.HTTP_400_BAD_REQUEST
+    assert patch({"nettoyage_fait": True, "etape_en_cours": 3}).status_code == 200
+
+    # The page sends every field back on each save: unchanged values must not be rejected
+    full_payload = {k: v for k, v in client.get(url).json().items() if k != "modified"}
+    assert patch(full_payload).status_code == status.HTTP_200_OK
+
+    assert patch({"cloture_anticipee_motif": ""}).status_code == status.HTTP_200_OK
+    suivi.refresh_from_db()
+    assert suivi.dossier_archive is False
+    assert suivi.cloture_anticipee_le is None
+    assert suivi.cloture_anticipee_precisions == ""
+    assert patch({"lettre_envoyee": True}).status_code == status.HTTP_200_OK
+
+
+@pytest.mark.django_db
+def test_early_closure_keeps_backoffice_fields_editable(client):
+    constatation = Constatation.objects.create(user=UserFactory(), commune="Rennes")
+    suivi = constatation.suivi_procedure
+    suivi.cloture_anticipee_motif = "auteur_decede"
+    suivi.save()
+    client.force_login(UserFactory(is_staff=True))
+    url = reverse("suivi-procedure-detail", args=[constatation.id])
+    res = client.patch(url, {"notes_traitement": "Vu"}, content_type="application/json")
+    assert res.status_code == status.HTTP_200_OK
+
+
+@pytest.mark.django_db
+def test_early_closure_denied_to_other_users(client):
+    constatation = Constatation.objects.create(user=UserFactory(), commune="Rennes")
+    client.force_login(UserFactory())
+    url = reverse("suivi-procedure-detail", args=[constatation.id])
+    res = client.patch(url, {"cloture_anticipee_motif": "test"}, content_type="application/json")
+    assert res.status_code == status.HTTP_404_NOT_FOUND
