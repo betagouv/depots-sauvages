@@ -28,10 +28,16 @@ def get_backoffice_dashboard_stats():
                 suivi_procedure__etape_en_cours__lt=5,
                 suivi_procedure__lettre_envoyee=True,
                 suivi_procedure__ar_recu=False,
+                suivi_procedure__cloture_anticipee_motif="",
             ),
         ),
         decision_to_take=Count(
-            "id", filter=Q(ceci_est_un_test=False, suivi_procedure__etape_en_cours=3)
+            "id",
+            filter=Q(
+                ceci_est_un_test=False,
+                suivi_procedure__etape_en_cours=3,
+                suivi_procedure__cloture_anticipee_motif="",
+            ),
         ),
         closed=Count(
             "id", filter=Q(ceci_est_un_test=False, suivi_procedure__statut_traitement="Clôturé")

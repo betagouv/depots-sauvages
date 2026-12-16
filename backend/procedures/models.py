@@ -5,6 +5,16 @@ from model_utils import FieldTracker
 from model_utils.models import TimeStampedModel
 
 
+class MotifClotureAnticipee(models.TextChoices):
+    ERREUR_SAISIE = "erreur_saisie", "Erreur de saisie"
+    DOUBLON = "doublon", "Doublon"
+    TEST = "test", "Dossier de test"
+    AUTEUR_DECEDE = "auteur_decede", "Auteur présumé décédé"
+    MAUVAISE_PERSONNE = "mauvaise_personne", "Mauvaise personne mise en cause"
+    DECISION_EXECUTIF = "decision_executif", "Décision du maire ou du président de l'EPCI"
+    AUTRE = "autre", "Autre motif"
+
+
 class SuiviProcedureBaseModel(TimeStampedModel):
     etape_en_cours = models.PositiveSmallIntegerField(default=1, verbose_name="Étape active")
     preuves_fournies = models.BooleanField(default=False, verbose_name="Éléments de preuve joints")
@@ -59,6 +69,18 @@ class SuiviProcedureBaseModel(TimeStampedModel):
     )
     montant_recouvre = models.BooleanField(default=False, verbose_name="Montant recouvré")
     dossier_archive = models.BooleanField(default=False, verbose_name="Dossier archivé")
+    cloture_anticipee_motif = models.CharField(
+        max_length=30,
+        blank=True,
+        choices=MotifClotureAnticipee.choices,
+        verbose_name="Motif de clôture anticipée",
+    )
+    cloture_anticipee_precisions = models.TextField(
+        blank=True, max_length=1000, verbose_name="Précisions sur la clôture anticipée"
+    )
+    cloture_anticipee_le = models.DateTimeField(
+        null=True, blank=True, verbose_name="Date de clôture anticipée"
+    )
     # Backoffice
     observations_internes = models.TextField(blank=True, verbose_name="Observations internes")
     notes_traitement = models.TextField(blank=True, verbose_name="Notes de traitement")

@@ -234,6 +234,8 @@ def resolve_etape_metier(suivi, procedure):
     """
     if procedure.is_draft:
         return "Brouillon à finaliser"
+    if suivi and suivi.cloture_anticipee_motif:
+        return "Clôturé avant la fin"
     if not procedure.auteur_identifie:
         if suivi and suivi.dossier_archive:
             return "Clôturé (Auteur non identifié)"

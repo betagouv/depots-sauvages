@@ -1,6 +1,7 @@
+import { DsfrAlert, DsfrButton } from '@gouvminint/vue-dsfr'
 import { createTestingPinia } from '@pinia/testing'
 import '@testing-library/jest-dom'
-import { render, screen, waitFor } from '@testing-library/vue'
+import { fireEvent, render, screen, waitFor } from '@testing-library/vue'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import SuiviProcedurePage from '../pages/suivi-procedure.vue'
 import * as api from '../services/api'
@@ -461,5 +462,84 @@ describe('Page Suivi de Procédure', () => {
       expect(store.conflictModalVisible).toBe(false)
       expect(store.conflictDetails).toBeNull()
     })
+  })
+
+  describe('Clôture du dossier avant la fin', () => {
+    const afficher = async (constatation = {}, suivi = {}) => {
+      ;(api.getUserInfo as any).mockResolvedValue({ is_authenticated: true })
+      ;(api.fetchResource as any).mockImplementation((url: string) =>
+        Promise.resolve(
+          url.includes('/suivi-procedure/')
+            ? { etape_en_cours: 1, identification_reussie: null, ...suivi }
+            : { id: 163, created: true, auteur_identifie: true, commune: 'Amiens', ...constatation }
+        )
+      )
+      render(SuiviProcedurePage, {
+        global: {
+          plugins: [createTestingPinia({ stubActions: false })],
+          components: { DsfrAlert, DsfrButton },
+          stubs: {
+            StepperProcedure: {
+              props: ['steps'],
+              template:
+                '<div><section v-for="(s, i) in steps" :key="i" :data-testid="`etape-${i}`"><slot :name="`step-${i}`" :locked="s.locked" /></section></div>',
+            },
+            ModaleClotureAnticipee: {
+              props: ['opened', 'cloture'],
+              template:
+                '<button v-if="opened" @click="$emit(\'confirmer\', { motif: \'test\', precisions: \'\' })">{{ cloture ? "Bilan" : "Confirmer" }}</button>',
+            },
+            ConflictResolutionModal: true,
+            Metadata: true,
+            InfosComplementaires: true,
+            Constatation: true,
+            Documents: true,
+            Notification: true,
+            Identification: true,
+            SuiviDecision: true,
+            SuiviActions: true,
+            MettreAjourDossier: true,
+          },
+        },
+      })
+      await screen.findByText('Procédure #163')
+    }
+    const bouton = () => screen.queryByRole('button', { name: 'Clôturer le dossier avant la fin' })
+
+    it('clôture le dossier puis permet de le rouvrir', async () => {
+      ;(api.patchResource as any).mockResolvedValue({})
+      await afficher()
+      await fireEvent.click(bouton()!)
+      await fireEvent.click(screen.getByText('Confirmer'))
+      await screen.findByText('Bilan')
+      expect(screen.getByText('Ce dossier est clôturé et archivé')).toBeInTheDocument()
+      expect(bouton()).toBeNull()
+      expect(screen.queryByText('Modifier la constatation')).toBeNull()
+
+      await fireEvent.click(screen.getByText('Rouvrir le dossier'))
+      await waitFor(() => expect(bouton()).not.toBeNull())
+      expect((api.patchResource as any).mock.calls.at(-1)[1]).toMatchObject({
+        cloture_anticipee_motif: '',
+        dossier_archive: false,
+      })
+    })
+
+    it('ne propose pas de clôturer un dossier déjà archivé', async () => {
+      await afficher({}, { dossier_archive: true })
+      expect(bouton()).toBeNull()
+    })
+
+    it.each([
+      [true, null, 5],
+      [false, null, 2],
+      [false, true, 3],
+      [false, false, 3],
+    ])(
+      "affiche l'encart dans la dernière section (auteur identifié : %s, recherche : %s)",
+      async (auteur_identifie, identification_reussie, etape) => {
+        await afficher({ auteur_identifie }, { identification_reussie })
+        expect(screen.getByTestId(`etape-${etape}`)).toContainElement(bouton())
+      }
+    )
   })
 })

@@ -201,7 +201,8 @@ if not LOGIN_REQUIRED:
 
 # Bypass Auth in Demo Mode - strictly forbidden in production
 BYPASS_AUTH_ENABLED = env.bool("BYPASS_AUTH_ENABLED", default=False)
-if "prod" in ENV_NAME:
+BYPASS_AUTH_ALLOWED_EMAILS = env.list("BYPASS_AUTH_ALLOWED_EMAILS", default=[])
+if "prod" in ENV_NAME.lower():
     BYPASS_AUTH_ENABLED = False
 
 if BYPASS_AUTH_ENABLED:

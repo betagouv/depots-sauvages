@@ -45,6 +45,8 @@ export interface SuiviProcedure {
   titre_recette_confirme: boolean
   montant_recouvre: boolean
   dossier_archive: boolean
+  cloture_anticipee_motif: string
+  cloture_anticipee_precisions: string
   identification_reussie: boolean | null
   modified?: string | null
   updated_by_name?: string | null
@@ -79,6 +81,8 @@ export const createEmptySuivi = (): SuiviProcedure => ({
   titre_recette_confirme: false,
   montant_recouvre: false,
   dossier_archive: false,
+  cloture_anticipee_motif: '',
+  cloture_anticipee_precisions: '',
   identification_reussie: null,
 })
 
@@ -169,6 +173,7 @@ export const isSuiviStepUnlocked = (
 ): boolean => {
   if (stepIndex <= 0) return true
   if (!suivi) return false
+  if (suivi.cloture_anticipee_motif) return false
 
   // Step 1 requires Step 0 (which is the constatation itself, completed by default on this page)
   for (let i = 1; i < stepIndex; i++) {
@@ -266,17 +271,22 @@ export const useSuiviStore = defineStore('suiviProcedure', () => {
   const saveSuivi = async (
     constatationId: string,
     internalConstatationId: number,
-    options: { force?: boolean; isExplicitSubmit?: boolean } = {}
+    options: {
+      force?: boolean
+      isExplicitSubmit?: boolean
+      // Applied to the local state only once the server has accepted them
+      changes?: Partial<SuiviProcedure>
+    } = {}
   ) => {
     const suivi = procedures[constatationId]
     if (!suivi) return
 
     // Si pas forcé et pas d'action explicite, vérifier si les données ont réellement changé
-    if (!options.force && !isDirty(constatationId)) {
+    if (!options.force && !options.changes && !isDirty(constatationId)) {
       return suivi
     }
 
-    const payload: any = { ...suivi }
+    const payload: any = { ...suivi, ...options.changes }
     if (options.force) {
       payload.force = true
     } else if (lastSyncedModified[constatationId]) {
@@ -288,6 +298,9 @@ export const useSuiviStore = defineStore('suiviProcedure', () => {
         `${API_URL}/suivi-procedure/${internalConstatationId}/`,
         payload
       )
+      if (options.changes && procedures[constatationId]) {
+        Object.assign(procedures[constatationId], options.changes)
+      }
       if (res && typeof res === 'object') {
         if (res.modified) {
           lastSyncedModified[constatationId] = res.modified

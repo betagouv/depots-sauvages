@@ -20,9 +20,34 @@
                   class="fr-badge--no-icon"
                 />
               </div>
+              <div v-if="estClotureAnticipee" class="fr-col-auto fr-ml-1w">
+                <DsfrBadge type="" label="Clôturé avant la fin" class="fr-badge--no-icon" />
+              </div>
             </div>
 
-            <p class="fr-text--lead fr-mb-4w">Suivi des actions que vous devez réaliser.</p>
+            <DsfrAlert
+              v-if="estClotureAnticipee"
+              type="info"
+              title="Ce dossier est clôturé et archivé"
+              title-tag="h2"
+              class="fr-mb-4w"
+            >
+              <p>
+                Motif : {{ getMotifClotureLabel(suiviProcedure.cloture_anticipee_motif) }}. Les étapes
+                restent consultables, mais ne sont plus modifiables.
+              </p>
+              <p v-if="suiviProcedure.cloture_anticipee_precisions" class="fr-mt-1w">
+                Précisions : {{ suiviProcedure.cloture_anticipee_precisions }}
+              </p>
+              <DsfrButton secondary size="sm" class="fr-mt-2w" @click="rouvrirDossier">
+                Rouvrir le dossier
+              </DsfrButton>
+              <p v-if="erreurReouverture" class="fr-error-text" role="alert">
+                {{ erreurReouverture }}
+              </p>
+            </DsfrAlert>
+
+            <p v-else class="fr-text--lead fr-mb-4w">Suivi des actions que vous devez réaliser.</p>
 
             <Metadata
               :procedure="procedureData"
@@ -30,7 +55,7 @@
               class="fr-mb-3w"
             />
 
-            <div v-if="procedureData" class="fr-mt-2w">
+            <div v-if="!estClotureAnticipee" class="fr-mt-2w">
               <DsfrButton secondary @click="router.push(modifyUrl)">
                 <span class="fr-icon-edit-line fr-mr-1w" aria-hidden="true"></span>
                 Modifier la constatation
@@ -77,6 +102,10 @@
                 :constatation-id="procedureData.id"
                 :disabled="locked"
               />
+              <EncartClotureAnticipee
+                v-if="etapeEncartCloture === 2"
+                @cloturer="ouvrirModaleCloture"
+              />
             </template>
             <template v-if="hasProcedure" #step-3="{ locked }">
               <SuiviDecision
@@ -97,6 +126,10 @@
                 :constatation-id="procedureData.id"
                 :disabled="locked"
               />
+              <EncartClotureAnticipee
+                v-if="etapeEncartCloture === 3"
+                @cloturer="ouvrirModaleCloture"
+              />
             </template>
             <template v-if="hasProcedure" #step-4="{ locked }">
               <SuiviActions
@@ -116,8 +149,24 @@
                 :disabled="locked"
                 @back-to-decision="activeStep = 3"
               />
+              <EncartClotureAnticipee
+                v-if="etapeEncartCloture === 5"
+                @cloturer="ouvrirModaleCloture"
+              />
             </template>
           </StepperProcedure>
+
+          <ModaleClotureAnticipee
+            :opened="modaleClotureOuverte"
+            :cloture="estClotureAnticipee"
+            :constatation-id="procedureData.id"
+            :lettre-envoyee="suiviProcedure.lettre_envoyee"
+            :en-cours="clotureEnCours"
+            :erreur="erreurCloture"
+            @close="modaleClotureOuverte = false"
+            @confirmer="cloturerAvantLaFin"
+            @mes-procedures="router.push('/mes-procedures')"
+          />
 
           <ConflictResolutionModal
             :opened="suiviStore.conflictModalVisible"
@@ -134,12 +183,14 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, provide, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import StepperProcedure from '../components/StepperProcedure.vue'
 import Chargement from '../components/procedures/Chargement.vue'
+import EncartClotureAnticipee from '../components/procedures/EncartClotureAnticipee.vue'
 import Metadata from '../components/procedures/Metadata.vue'
+import ModaleClotureAnticipee from '../components/procedures/ModaleClotureAnticipee.vue'
 import ConflictResolutionModal from '../components/shared/ConflictResolutionModal.vue'
 import LoginInvitation from '../components/shared/LoginInvitation.vue'
 import AucuneProcedure from '../components/steps/AucuneProcedure.vue'
@@ -154,8 +205,10 @@ import Notification from '../components/steps/Notification.vue'
 import SuiviActions from '../components/steps/SuiviActions.vue'
 import SuiviDecision from '../components/steps/SuiviDecision.vue'
 import { API_URLS, fetchResource, getUserInfo } from '../services/api'
+import { trackUserAction } from '../services/tracking'
 import { getDocConstatUrl, getLettreInfoUrl } from '../services/urls'
 import { useSuiviStore } from '../stores/suivi-procedure'
+import { DOSSIER_CLOTURE, getMotifClotureLabel } from '../utils/cloture-anticipee'
 import { debounce } from '../utils/debounce'
 import { getStepTitles } from '../utils/procedure-steps'
 import { openTallyPopup } from '../utils/tally'
@@ -232,6 +285,70 @@ watch(
   { immediate: true }
 )
 
+const estClotureAnticipee = computed(() => Boolean(suiviProcedure.value.cloture_anticipee_motif))
+const peutCloturerAvantLaFin = computed(
+  () => hasProcedure.value && !suiviProcedure.value.dossier_archive
+)
+provide(DOSSIER_CLOTURE, estClotureAnticipee)
+
+// Without an identified author, the closing section only appears later: use the last visible step
+const etapeEncartCloture = computed(() => {
+  if (!peutCloturerAvantLaFin.value) return null
+  if (auteurIdentifie.value) return 5
+  return suiviProcedure.value.identification_reussie === null ? 2 : 3
+})
+
+const modaleClotureOuverte = ref(false)
+const clotureEnCours = ref(false)
+const erreurCloture = ref('')
+const erreurReouverture = ref('')
+
+const ouvrirModaleCloture = () => {
+  erreurCloture.value = ''
+  modaleClotureOuverte.value = true
+}
+
+const enregistrerCloture = async (motif: string, precisions: string) => {
+  debouncedSave.cancel()
+  clotureEnCours.value = true
+  try {
+    await suiviStore.saveSuivi(constatationId.value, procedureData.value.id, {
+      changes: {
+        cloture_anticipee_motif: motif,
+        cloture_anticipee_precisions: precisions,
+        dossier_archive: Boolean(motif),
+      },
+    })
+    return true
+  } catch {
+    return false
+  } finally {
+    clotureEnCours.value = false
+  }
+}
+
+const cloturerAvantLaFin = async (cloture: { motif: string; precisions: string }) => {
+  erreurCloture.value = ''
+  if (await enregistrerCloture(cloture.motif, cloture.precisions)) {
+    trackUserAction('procedure_cloturee', procedureData.value.id, {
+      cloture_anticipee: true,
+      motif: cloture.motif,
+    })
+  } else if (suiviStore.conflictModalVisible) {
+    modaleClotureOuverte.value = false
+  } else {
+    erreurCloture.value = "Le dossier n'a pas pu être clôturé. Réessayez dans quelques instants."
+  }
+}
+
+const rouvrirDossier = async () => {
+  erreurReouverture.value = ''
+  if (!(await enregistrerCloture('', '')) && !suiviStore.conflictModalVisible) {
+    erreurReouverture.value =
+      "Le dossier n'a pas pu être rouvert. Réessayez dans quelques instants."
+  }
+}
+
 const getStepStatus = (index: number) =>
   suiviStore.isStepCompleted(constatationId.value, index, {
     auteurIdentifie: auteurIdentifie.value,
@@ -242,6 +359,11 @@ const isStepUnlocked = (index: number) =>
   suiviStore.isStepUnlocked(constatationId.value, index, {
     auteurIdentifie: auteurIdentifie.value,
   })
+
+const getStepLock = (index: number) => ({
+  locked: !isStepUnlocked(index),
+  lockedLabel: estClotureAnticipee.value ? 'Dossier clôturé' : undefined,
+})
 
 const steps = computed(() => {
   if (!constatationId.value) return []
@@ -260,14 +382,14 @@ const steps = computed(() => {
     })
     const baseSteps = [
       { title: titles[0], completed: getStepStatus(0), locked: false },
-      { title: titles[1], completed: getStepStatus(1), locked: !isStepUnlocked(1) },
-      { title: titles[2], completed: getStepStatus(2), locked: !isStepUnlocked(2) },
+      { title: titles[1], completed: getStepStatus(1), ...getStepLock(1) },
+      { title: titles[2], completed: getStepStatus(2), ...getStepLock(2) },
     ]
 
     if (suiviProcedure.value.identification_reussie === true) {
-      baseSteps.push({ title: titles[3], completed: false, locked: !isStepUnlocked(3) })
+      baseSteps.push({ title: titles[3], completed: false, ...getStepLock(3) })
     } else if (suiviProcedure.value.identification_reussie === false) {
-      baseSteps.push({ title: titles[3], completed: getStepStatus(5), locked: !isStepUnlocked(3) })
+      baseSteps.push({ title: titles[3], completed: getStepStatus(5), ...getStepLock(3) })
     }
 
     return baseSteps
@@ -280,11 +402,11 @@ const steps = computed(() => {
 
   return [
     { title: titles[0], completed: getStepStatus(0), locked: false },
-    { title: titles[1], completed: getStepStatus(1), locked: !isStepUnlocked(1) },
-    { title: titles[2], completed: getStepStatus(2), locked: !isStepUnlocked(2) },
-    { title: titles[3], completed: getStepStatus(3), locked: !isStepUnlocked(3) },
-    { title: titles[4], completed: getStepStatus(4), locked: !isStepUnlocked(4) },
-    { title: titles[5], completed: getStepStatus(5), locked: !isStepUnlocked(5) },
+    { title: titles[1], completed: getStepStatus(1), ...getStepLock(1) },
+    { title: titles[2], completed: getStepStatus(2), ...getStepLock(2) },
+    { title: titles[3], completed: getStepStatus(3), ...getStepLock(3) },
+    { title: titles[4], completed: getStepStatus(4), ...getStepLock(4) },
+    { title: titles[5], completed: getStepStatus(5), ...getStepLock(5) },
   ]
 })
 

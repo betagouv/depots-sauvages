@@ -8,10 +8,10 @@
       </div>
       <div class="fr-col">
         <p class="fr-text--sm fr-text--bold fr-mb-0 locked-title">
-          Étape en consultation
+          {{ dossierCloture ? 'Dossier clôturé' : 'Étape en consultation' }}
         </p>
         <p class="fr-text--xs fr-mb-0 locked-description">
-          {{ message }}
+          {{ dossierCloture ? 'Rouvrez le dossier pour modifier ses étapes.' : message }}
         </p>
       </div>
     </div>
@@ -19,6 +19,11 @@
 </template>
 
 <script setup lang="ts">
+import { inject, ref } from 'vue'
+import { DOSSIER_CLOTURE } from '../../utils/cloture-anticipee'
+
+const dossierCloture = inject(DOSSIER_CLOTURE, ref(false))
+
 withDefaults(
   defineProps<{
     message?: string

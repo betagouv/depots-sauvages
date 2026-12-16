@@ -1,4 +1,5 @@
 from django.contrib.auth import get_user_model
+from django.utils import timezone
 from rest_framework import serializers
 
 from backend.procedures.models import SuiviProcedure
@@ -38,10 +39,23 @@ class SuiviProcedureResumeSerializer(serializers.ModelSerializer):
             "titre_recette_confirme",
             "montant_recouvre",
             "dossier_archive",
+            "cloture_anticipee_motif",
         ]
 
 
 class SuiviProcedureSerializer(serializers.ModelSerializer):
+    # The cleanup can still happen after an early closure, and browsing the steps updates
+    # etape_en_cours: these fields stay editable while the rest of the record is frozen.
+    EDITABLE_AFTER_EARLY_CLOSURE = {
+        "etape_en_cours",
+        "nettoyage_fait",
+        "nettoyage_par",
+        "observations_internes",
+        "statut_traitement",
+        "personne_assignee",
+        "notes_traitement",
+    }
+
     updated_by_name = serializers.SerializerMethodField()
 
     class Meta:
@@ -79,10 +93,49 @@ class SuiviProcedureSerializer(serializers.ModelSerializer):
             "titre_recette_confirme",
             "montant_recouvre",
             "dossier_archive",
+            "cloture_anticipee_motif",
+            "cloture_anticipee_precisions",
+            "cloture_anticipee_le",
             "observations_internes",
         ]
 
-        read_only_fields = ("created", "modified", "constatation", "updated_by_name")
+        read_only_fields = (
+            "created",
+            "modified",
+            "constatation",
+            "updated_by_name",
+            "cloture_anticipee_le",
+        )
+
+    def validate(self, attrs):
+        attrs = super().validate(attrs)
+        closed = bool(self.instance and self.instance.cloture_anticipee_motif)
+        reopening = attrs.get("cloture_anticipee_motif") == ""
+        if closed and not reopening:
+            changed = any(
+                value != getattr(self.instance, field)
+                for field, value in attrs.items()
+                if field not in self.EDITABLE_AFTER_EARLY_CLOSURE
+            )
+            if changed:
+                raise serializers.ValidationError(
+                    "Ce dossier est clôturé. Rouvrez-le pour le modifier."
+                )
+        return attrs
+
+    def update(self, instance, validated_data):
+        was_closed = bool(instance.cloture_anticipee_motif)
+        is_closed = bool(
+            validated_data.get("cloture_anticipee_motif", instance.cloture_anticipee_motif)
+        )
+        if is_closed and not was_closed:
+            validated_data["cloture_anticipee_le"] = timezone.now()
+            validated_data["dossier_archive"] = True
+        elif was_closed and not is_closed:
+            validated_data["cloture_anticipee_le"] = None
+            validated_data["cloture_anticipee_precisions"] = ""
+            validated_data["dossier_archive"] = False
+        return super().update(instance, validated_data)
 
     def get_updated_by_name(self, obj):
         user = getattr(obj, "updated_by", None)
@@ -108,4 +161,5 @@ class SuiviProcedureStaffSerializer(SuiviProcedureSerializer):
             "modified",
             "constatation",
             "date_pilotage",
+            "cloture_anticipee_le",
         )

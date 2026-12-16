@@ -264,6 +264,7 @@ ADMIN_URL_NAME = "admin"
 
 # Bypass Auth Configuration
 BYPASS_AUTH_ENABLED = False
+BYPASS_AUTH_ALLOWED_EMAILS = []
 ENV_NAME = "development"
 
 # Chatbot AI Configuration (defaults)

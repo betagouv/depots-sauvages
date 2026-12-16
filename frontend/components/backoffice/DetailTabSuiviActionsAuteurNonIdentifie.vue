@@ -136,12 +136,20 @@
           <input type="checkbox" :checked="procedure.suivi_procedure?.dossier_archive" disabled />
           Dossier clos et archivé
         </label>
+        <p v-if="procedure.suivi_procedure?.cloture_anticipee_motif" class="fr-text--xs fr-mb-0">
+          Clôturé avant la fin :
+          {{ getMotifClotureLabel(procedure.suivi_procedure.cloture_anticipee_motif) }}
+          <template v-if="procedure.suivi_procedure.cloture_anticipee_precisions">
+            ({{ procedure.suivi_procedure.cloture_anticipee_precisions }})
+          </template>
+        </p>
       </div>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
+import { getMotifClotureLabel } from '@/utils/cloture-anticipee'
 defineProps<{
   procedure: any
 }>()
