@@ -180,29 +180,45 @@ def sync_laposte_tracking(suivi, force=False):
     if not force and suivi.laposte_est_final:
         return False
     payload, error = fetch_laposte_tracking(tracking_number, api_key=api_key)
-    suivi.laposte_erreur = error
+    suivi.laposte_erreur = error[:50]
+    update_fields = ["laposte_erreur", "modified"]
     if payload and not error:
         result = analyze_laposte_tracking(payload)
         suivi.laposte_derniere_synchro = timezone.now()
-        suivi.laposte_statut_code = result["status_code"]
+        suivi.laposte_statut_code = result["status_code"][:20]
         suivi.laposte_statut_libelle = result["status_label"]
         suivi.laposte_statut_date = result["status_date"]
         suivi.laposte_est_final = result["is_final"]
+        update_fields.extend(
+            [
+                "laposte_derniere_synchro",
+                "laposte_statut_code",
+                "laposte_statut_libelle",
+                "laposte_statut_date",
+                "laposte_est_final",
+            ]
+        )
         # A decision already relies on the recorded dates: never change them afterwards
         if suivi.decision_poursuite not in FINAL_DECISIONS:
-            apply_laposte_result(suivi, result)
+            update_fields.extend(apply_laposte_result(suivi, result))
     elif not suivi.laposte_statut_code:
         suivi.laposte_derniere_synchro = timezone.now()
-    suivi.save()
+        update_fields.append("laposte_derniere_synchro")
+    suivi.save(update_fields=update_fields)
     return not bool(error)
 
 
 def apply_laposte_result(suivi, result):
+    updated = []
     if result["lettre_envoyee_date"]:
         suivi.lettre_envoyee_date = result["lettre_envoyee_date"]
+        updated.append("lettre_envoyee_date")
     # Final event without a readable reason: the agent's input is the only information available
     if result["is_final"] and not result["ar_statut"]:
-        return
+        return updated
     suivi.ar_statut = result["ar_statut"]
+    updated.append("ar_statut")
     if result["ar_presentation_date"] or not result["is_final"] or result["ar_statut"] == "npai":
         suivi.ar_presentation_date = result["ar_presentation_date"]
+        updated.append("ar_presentation_date")
+    return updated

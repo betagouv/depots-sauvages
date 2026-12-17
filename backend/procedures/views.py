@@ -13,6 +13,7 @@ from backend.laposte.client import sync_laposte_tracking
 from backend.procedures.constants import FINAL_DECISIONS
 from backend.procedures.models import SuiviProcedure
 from backend.procedures.serializers import SuiviProcedureSerializer, SuiviProcedureStaffSerializer
+from backend.throttling.throttles import LaPosteRefreshThrottle
 
 
 class SuiviProcedureViewSet(
@@ -104,7 +105,12 @@ class SuiviProcedureViewSet(
                         extra_kwargs[field] = empty_value
         serializer.save(**extra_kwargs)
 
-    @action(detail=True, methods=["post"], url_path="actualiser-suivi-laposte")
+    @action(
+        detail=True,
+        methods=["post"],
+        url_path="actualiser-suivi-laposte",
+        throttle_classes=[LaPosteRefreshThrottle],
+    )
     def refresh_laposte_tracking(self, request, *args, **kwargs):
         instance = self.get_object()
         raw_force = request.data.get("force")

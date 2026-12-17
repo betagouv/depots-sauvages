@@ -84,3 +84,13 @@ class ChatbotDailyRateThrottle(BaseUserRateThrottle):
 
     rate = getattr(settings, "THROTTLE_CHATBOT_DAILY_RATE", "50/d")
     cache_key_prefix = "chatbot_daily_throttle"
+
+
+class LaPosteRefreshThrottle(BaseUserRateThrottle):
+    """
+    Per-user throttle for La Poste tracking refresh requests to protect the
+    Okapi API quota and prevent blocking sync workers.
+    """
+
+    rate = getattr(settings, "THROTTLE_LAPOSTE_RATE", "15/m")
+    cache_key_prefix = "laposte_refresh_throttle"
