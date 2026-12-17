@@ -1,6 +1,10 @@
 <template>
   <div class="fr-tabs__panel fr-tabs__panel--selected" role="tabpanel">
-    <div v-if="!selectedProcedure" class="fr-text-center fr-py-5w">
+    <div v-if="store.isLoadingProcedure && !selectedProcedure" class="fr-text-center fr-py-5w">
+      Chargement de la procédure...
+    </div>
+
+    <div v-else-if="!selectedProcedure" class="fr-text-center fr-py-5w">
       <span class="fr-icon-arrow-left-line fr-mr-1w" aria-hidden="true"></span>
       Veuillez sélectionner une procédure dans le tableau de bord ou la liste pour afficher ses
       détails.
@@ -36,7 +40,7 @@
 
 <script setup lang="ts">
 import { useBackofficeStore } from '@/stores/backoffice'
-import { computed } from 'vue'
+import { computed, watch } from 'vue'
 
 import StepperTimeline from '@/components/StepperTimeline.vue'
 import DetailTabAuthor from '@/components/backoffice/DetailTabAuthor.vue'
@@ -53,6 +57,16 @@ const store = useBackofficeStore()
 const props = defineProps<{
   selectedProcedureId: number | null
 }>()
+
+watch(
+  () => props.selectedProcedureId,
+  async (id) => {
+    if (id) {
+      await store.fetchProcedureById(id)
+    }
+  },
+  { immediate: true }
+)
 
 const selectedProcedure = computed(() => {
   if (!props.selectedProcedureId) return null
