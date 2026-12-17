@@ -6,7 +6,7 @@ import {
   type SuiviProcedure,
 } from '../stores/suivi-procedure'
 import { calculateContradictoire } from './procedure'
-import { isCourrierEnGarde, isOlderThanHistory } from './suivi-courrier'
+import { isCourrierEnGarde, isSuiviEnCours } from './suivi-courrier'
 
 /**
  * "Mes procédures" dashboard: files placement across columns.
@@ -142,11 +142,7 @@ export const getPlacementProcedure = (procedure: ProcedureOverview): PlacementPr
   const npai = suivi.ar_statut === 'npai'
 
   if (!npai && !suivi.ar_presentation_date) {
-    const suiviEnCours =
-      suivi.laposte_statut_code &&
-      !suivi.laposte_est_final &&
-      !isOlderThanHistory(suivi.lettre_envoyee_date)
-    if (suiviEnCours) {
+    if (isSuiviEnCours(suivi)) {
       return {
         colonne: 'attente_reception',
         info: isCourrierEnGarde(suivi)

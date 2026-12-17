@@ -44,6 +44,13 @@ export const hasLaPosteInfo = (suivi: Partial<SuiviProcedure>) =>
 export const isOlderThanHistory = (date?: string | null) =>
   Boolean(date) && dayjs().diff(dayjs(date), 'day') >= LAPOSTE_HISTORY_DAYS
 
+export const isSuiviEnCours = (suivi: Partial<SuiviProcedure>) =>
+  Boolean(
+    suivi.laposte_statut_code &&
+      !suivi.laposte_est_final &&
+      !isOlderThanHistory(suivi.lettre_envoyee_date)
+  )
+
 /** La Poste will never tell what happened next. */
 export const isSuiviInterrompu = (suivi: SuiviCourrier) =>
   hasLaPosteInfo(suivi) &&
@@ -68,13 +75,13 @@ export const getSituationCourrier = (suivi: SuiviCourrier): SituationCourrier | 
   return isCourrierEnGarde(suivi) ? 'en_garde' : 'en_acheminement'
 }
 
-const formatDate = (date: string) => dayjs(date).format('DD/MM/YYYY')
+export const formatShortDate = (date?: string | null) => (date ? dayjs(date).format('DD/MM/YYYY') : '')
 
 export const getMessageStatut = (suivi: SuiviCourrier): string => {
   if (isSuiviInterrompu(suivi)) {
     return "C'est la dernière information connue : La Poste ne suit plus ce courrier."
   }
-  const date = suivi.ar_presentation_date ? ` le ${formatDate(suivi.ar_presentation_date)}` : ''
+  const date = suivi.ar_presentation_date ? ` le ${formatShortDate(suivi.ar_presentation_date)}` : ''
   switch (getSituationCourrier(suivi)) {
     case 'en_acheminement':
       return "Le courrier est en route. Vous n'avez rien à faire pour le moment."
@@ -138,7 +145,7 @@ export const getInfoContradictoire = (suivi: SuiviCourrier): InfoContradictoire 
   const { dateFin, dateDecision, isExpired } = calculateContradictoire(suivi.ar_presentation_date)
   const messages: Record<string, string> = {
     distribue: `L'auteur présumé peut apporter ses observations jusqu'au ${dateFin} inclus. Vous pouvez décider de la suite à partir du ${dateDecision}.`,
-    non_reclame: `Le délai est compté depuis la première présentation, le ${formatDate(suivi.ar_presentation_date)}. Par précaution, attendez le retour de l'accusé de réception avant de décider des poursuites et conservez-le pour preuve.`,
+    non_reclame: `Le délai est compté depuis la première présentation, le ${formatShortDate(suivi.ar_presentation_date)}. Par précaution, attendez le retour de l'accusé de réception avant de décider des poursuites et conservez-le pour preuve.`,
     refuse: `Le refus n'arrête pas la procédure : le délai de 10 jours court jusqu'au ${dateFin} inclus. Vous pouvez décider de la suite à partir du ${dateDecision}.`,
   }
   return {
