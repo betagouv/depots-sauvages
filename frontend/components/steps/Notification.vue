@@ -139,7 +139,10 @@
         </template>
 
         <template v-else>
-          <div class="fr-grid-row fr-grid-row--gutters" data-testid="suivi-saisie">
+          <div
+            class="fr-grid-row fr-grid-row--gutters fr-grid-row--bottom"
+            data-testid="suivi-saisie"
+          >
             <div class="fr-col-12 fr-col-md-4">
               <DsfrInput
                 v-model="suivi.lettre_envoyee_date"
@@ -179,15 +182,16 @@
                 :disabled="disabled"
                 aria-describedby="date-debut-aide"
               />
-              <p
-                id="date-debut-aide"
-                class="fr-hint-text fr-mt-1w fr-mb-0"
-                data-testid="date-debut-aide"
-              >
-                {{ DATE_DEBUT_AIDES[suivi.ar_statut] }}
-              </p>
             </div>
           </div>
+          <p
+            v-if="suivi.ar_statut && suivi.ar_statut !== 'npai'"
+            id="date-debut-aide"
+            class="fr-hint-text fr-mt-1w fr-mb-0"
+            data-testid="date-debut-aide"
+          >
+            {{ DATE_DEBUT_AIDES[suivi.ar_statut] }}
+          </p>
         </template>
       </div>
     </section>
