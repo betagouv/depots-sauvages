@@ -65,7 +65,7 @@
           data-testid="laposte-updated-at"
         >
           <template v-if="suivi.laposte_derniere_synchro">
-            Dernière actualisation le {{ formatDate(suivi.laposte_derniere_synchro) }}.
+            Dernière actualisation le {{ formatShortDate(suivi.laposte_derniere_synchro) }}.
           </template>
           Cliquez pour récupérer automatiquement les informations à jour de La Poste. Si vous
           souhaitez saisir les informations de suivi manuellement, vous pouvez supprimer le numéro
@@ -112,18 +112,24 @@
         </div>
 
         <template v-if="mode === 'laposte'">
-          <dl class="suivi-donnees fr-mb-2w" data-testid="suivi-lecture">
-            <div>
-              <dt>Date d'envoi du courrier</dt>
-              <dd>{{ formatDate(suivi.lettre_envoyee_date) || 'Non communiquée' }}</dd>
+          <dl class="fr-grid-row fr-grid-row--gutters fr-p-0 fr-mb-2w" data-testid="suivi-lecture">
+            <div class="fr-col-12 fr-col-md-4">
+              <dt class="fr-text--sm fr-text-mention--grey">Date d'envoi du courrier</dt>
+              <dd class="fr-text--bold fr-m-0 fr-p-0">
+                {{ formatShortDate(suivi.lettre_envoyee_date) || 'Non communiquée' }}
+              </dd>
             </div>
-            <div>
-              <dt>Statut de l'accusé de réception</dt>
-              <dd>{{ STATUT_LABELS[suivi.ar_statut] || 'En attente' }}</dd>
+            <div class="fr-col-12 fr-col-md-4">
+              <dt class="fr-text--sm fr-text-mention--grey">Statut de l'accusé de réception</dt>
+              <dd class="fr-text--bold fr-m-0 fr-p-0">
+                {{ STATUT_LABELS[suivi.ar_statut] || 'En attente' }}
+              </dd>
             </div>
-            <div v-if="suivi.ar_statut !== 'npai'">
-              <dt>Date de début du contradictoire</dt>
-              <dd>{{ formatDate(suivi.ar_presentation_date) || 'Pas encore connue' }}</dd>
+            <div v-if="suivi.ar_statut !== 'npai'" class="fr-col-12 fr-col-md-4">
+              <dt class="fr-text--sm fr-text-mention--grey">Date de début du contradictoire</dt>
+              <dd class="fr-text--bold fr-m-0 fr-p-0">
+                {{ formatShortDate(suivi.ar_presentation_date) || 'Pas encore connue' }}
+              </dd>
             </div>
           </dl>
           <p class="fr-hint-text fr-mb-0">
@@ -211,7 +217,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { getActivePinia } from 'pinia'
-import dayjs from 'dayjs'
 import {
   applyLaPosteFields,
   clearLaPosteFields,
@@ -223,6 +228,7 @@ import { buildLaPosteSuiviUrl } from '../../utils/procedure'
 import {
   BADGES,
   STATUT_LABELS,
+  formatShortDate,
   getInfoContradictoire,
   getMessageStatut,
   getModeSaisie,
@@ -304,8 +310,6 @@ const badge = computed(() => {
 })
 const messageStatut = computed(() => getMessageStatut(props.suivi))
 const contradictoire = computed(() => getInfoContradictoire(props.suivi))
-
-const formatDate = (date?: string | null) => (date ? dayjs(date).format('DD/MM/YYYY') : '')
 
 // Known information stays valid when La Poste stops answering (history limited to 60 days)
 const laPosteError = computed(() => {
@@ -456,23 +460,5 @@ const onUpdateCase = (action: Action, val: boolean) => {
 
 .suivi-infos .fr-select-group .fr-label {
   font-weight: 400 !important;
-}
-
-.suivi-donnees {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
-  gap: 1rem;
-  padding: 0;
-}
-
-.suivi-donnees dt {
-  color: var(--text-mention-grey);
-  font-size: 0.875rem;
-}
-
-.suivi-donnees dd {
-  margin: 0;
-  padding: 0;
-  font-weight: 700;
 }
 </style>

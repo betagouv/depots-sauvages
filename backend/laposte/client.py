@@ -11,8 +11,8 @@ from backend.laposte.constants import (
     ERROR_INVALID_FORMAT,
     ERROR_NOT_FOUND,
     ERROR_UNAVAILABLE,
-    FINAL_DECISIONS,
 )
+from backend.procedures.constants import FINAL_DECISIONS
 
 logger = logging.getLogger(__name__)
 

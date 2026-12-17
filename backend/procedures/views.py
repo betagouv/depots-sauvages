@@ -10,7 +10,7 @@ from backend.constatations.concurrency import check_optimistic_lock
 from backend.constatations.models import Constatation
 from backend.constatations.views import get_user_constatations_queryset
 from backend.laposte.client import sync_laposte_tracking
-from backend.laposte.constants import FINAL_DECISIONS
+from backend.procedures.constants import FINAL_DECISIONS
 from backend.procedures.models import SuiviProcedure
 from backend.procedures.serializers import SuiviProcedureSerializer, SuiviProcedureStaffSerializer
 
