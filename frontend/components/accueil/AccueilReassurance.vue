@@ -3,6 +3,7 @@
     <h2 class="fr-h2 fr-mb-6w premium-text-center">
       <strong>Stop Dépôt Sauvage</strong> accompagne les collectivités de A à Z
     </h2>
+    <AccueilVideo />
     <div class="fr-grid-row fr-grid-row--gutters">
       <div class="fr-col-12 fr-col-md-4">
         <div class="reassurance-card">
@@ -44,7 +45,9 @@
   </div>
 </template>
 
-<script setup lang="ts"></script>
+<script setup lang="ts">
+import AccueilVideo from '@/components/accueil/AccueilVideo.vue'
+</script>
 
 <style scoped>
 .reassurance-card {

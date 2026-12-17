@@ -276,7 +276,7 @@ PERMISSIONS_POLICY = {
     "autoplay": [],
     "camera": [],
     "display-capture": [],
-    "fullscreen": [],
+    "fullscreen": ["self", "https://tube.numerique.gouv.fr"],
     "geolocation": [],
     "gyroscope": [],
     "microphone": [],

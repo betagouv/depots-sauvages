@@ -53,6 +53,7 @@ CRISP_IMAGE = "https://image.crisp.chat"
 CRISP_WSS = "wss://client.relay.crisp.chat"
 GRIST = "https://grist.numerique.gouv.fr"
 METABASE_STATS = "https://stopdepotsauvage-stats.osc-secnum-fr1.scalingo.io"
+TUBE_NUMERIQUE = "https://tube.numerique.gouv.fr"
 ICONIFY = "https://api.iconify.design"
 API_ADRESSE_DATA_GOUV = "https://api-adresse.data.gouv.fr"
 
@@ -88,7 +89,10 @@ CONTENT_SECURITY_POLICY = {
             ],
         ),
         "font-src": env.list("CSP_FONT_SRC", default=["'self'", "data:", CRISP_CLIENT]),
-        "frame-src": env.list("CSP_FRAME_SRC", default=["'self'", TALLY_SO, GRIST, METABASE_STATS]),
+        "frame-src": env.list(
+            "CSP_FRAME_SRC",
+            default=["'self'", TALLY_SO, GRIST, METABASE_STATS, TUBE_NUMERIQUE],
+        ),
         "media-src": env.list("CSP_MEDIA_SRC", default=["'self'", CRISP_CLIENT]),
         "connect-src": env.list(
             "CSP_CONNECT_SRC",

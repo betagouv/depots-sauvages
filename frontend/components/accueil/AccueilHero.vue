@@ -33,6 +33,15 @@
               <span><strong>Dispositif gratuit</strong> proposé par la Gendarmerie nationale</span>
             </li>
           </ul>
+          <p v-if="video.src" class="fr-mt-3w fr-mb-0">
+            <a
+              :href="`#${video.anchorId}`"
+              class="fr-link fr-icon-play-circle-line fr-link--icon-left"
+              @click.prevent="goToVideo"
+            >
+              Voir la présentation en vidéo ({{ video.duration }})
+            </a>
+          </p>
         </div>
 
         <div class="fr-col-12 fr-col-md-6">
@@ -51,7 +60,20 @@
 </template>
 
 <script setup lang="ts">
+import { PRESENTATION_VIDEO as video } from '@/constants/presentation-video'
+import { trackEvent } from '@/services/matomo'
+import { smoothScrollTo } from '@/utils/scroll'
 import { DsfrPicture } from '@gouvminint/vue-dsfr'
+
+// Scrolls without changing the route: a hash navigation would count as an extra page view.
+const goToVideo = () => {
+  trackEvent('Accueil', 'Clic voir la vidéo', 'Haut de page')
+  const element = document.getElementById(video.anchorId)
+  if (element) {
+    smoothScrollTo(element)
+    element.focus({ preventScroll: true })
+  }
+}
 </script>
 
 <style scoped>
