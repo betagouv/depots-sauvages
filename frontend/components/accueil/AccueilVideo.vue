@@ -1,5 +1,5 @@
 <template>
-  <div v-if="video.src" class="fr-grid-row fr-grid-row--center fr-mb-6w">
+  <div class="fr-grid-row fr-grid-row--center fr-mb-6w">
     <div class="fr-col-12 fr-col-md-10 fr-col-lg-8">
       <figure
         :id="video.anchorId"

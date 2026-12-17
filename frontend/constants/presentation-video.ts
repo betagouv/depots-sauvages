@@ -15,7 +15,7 @@ const PLAYER_OPTIONS = new URLSearchParams({
 
 export const PRESENTATION_VIDEO = {
   anchorId: 'video-presentation',
-  src: PRESENTATION_VIDEO_EMBED_URL ? `${PRESENTATION_VIDEO_EMBED_URL}?${PLAYER_OPTIONS}` : '',
+  src: `${PRESENTATION_VIDEO_EMBED_URL}?${PLAYER_OPTIONS}`,
   title:
     "Stop Dépôt Sauvage présenté par les gendarmes du Commandement pour l'environnement et la santé - CESAN",
   duration: '2 min',

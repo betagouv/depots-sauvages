@@ -33,7 +33,7 @@
               <span><strong>Dispositif gratuit</strong> proposé par la Gendarmerie nationale</span>
             </li>
           </ul>
-          <p v-if="video.src" class="fr-mt-3w fr-mb-0">
+          <p class="fr-mt-3w fr-mb-0">
             <a
               :href="`#${video.anchorId}`"
               class="fr-link fr-icon-play-circle-line fr-link--icon-left"

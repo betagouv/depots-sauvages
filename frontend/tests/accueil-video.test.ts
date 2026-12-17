@@ -43,15 +43,6 @@ describe("Vidéo de présentation de l'accueil", () => {
     expect(results.violations).toHaveLength(0)
   })
 
-  it("n'affiche ni la vidéo ni le lien tant qu'aucune adresse n'est configurée", () => {
-    video.src = ''
-    const { container } = render(AccueilVideo)
-    render(AccueilHero, heroOptions)
-
-    expect(container.querySelector('iframe')).toBeNull()
-    expect(screen.queryByRole('link', { name: /vidéo/ })).toBeNull()
-  })
-
   it('amène à la vidéo et mesure le clic depuis le haut de page', async () => {
     window.scrollTo = vi.fn() as any
     render(AccueilVideo)
