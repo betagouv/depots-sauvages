@@ -20,6 +20,10 @@ export const LA_POSTE_SUIVI_BASE_URL =
 export const METABASE_STATS_URL =
   import.meta.env.VITE_METABASE_STATS_URL ||
   'https://stopdepotsauvage-stats.osc-secnum-fr1.scalingo.io/public/dashboard/8cd29112-9497-4f0b-b8b7-1b481e2c46e5'
+// PeerTube embed address, without query string.
+export const PRESENTATION_VIDEO_EMBED_URL =
+  import.meta.env.VITE_PRESENTATION_VIDEO_EMBED_URL ||
+  'https://tube.numerique.gouv.fr/videos/embed/4sgYMqzpN813sTaJKWZP7J'
 export const SENTRY_ENABLED = getEnvBool('VITE_SENTRY_ENABLED', false)
 export const SENTRY_DEBUG = getEnvBool('VITE_SENTRY_DEBUG', false)
 export const SENTRY_DSN = import.meta.env.VITE_SENTRY_DSN || ''

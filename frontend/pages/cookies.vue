@@ -30,6 +30,11 @@
             Ces cookies sont requis pour assurer la sécurité et le bon fonctionnement technique de l'application (comme le maintien de votre session de connexion ou la mémorisation de l'état d'avancement d'une procédure en cours d'édition). Ils ne requièrent pas de consentement préalable de votre part selon les directives de la CNIL car ils sont indispensables à la fourniture du service demandé.
           </p>
 
+          <h2>Lecteur vidéo (Tube numérique)</h2>
+          <p>
+            La vidéo de présentation de la page d'accueil est diffusée par <strong>Tube numérique</strong>, la plateforme vidéo de l'État. Le lecteur ne dépose pas de cookie. Il enregistre dans votre navigateur l'avancement de votre lecture et le débit de votre connexion. Vous pouvez effacer ces informations depuis les réglages de votre navigateur.
+          </p>
+
           <hr class="fr-my-4w" />
 
           <h2>Comment désactiver les traceurs ?</h2>

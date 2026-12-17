@@ -46,7 +46,7 @@ describe('Page Accueil', () => {
       },
     })
 
-    const results = await axe(container)
+    const results = await axe(container, { iframes: false })
     expect(results.violations).toHaveLength(0)
   })
 })

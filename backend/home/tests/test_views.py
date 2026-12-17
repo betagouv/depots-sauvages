@@ -16,6 +16,14 @@ def test_home_page_loads_correctly(client):
 
 
 @pytest.mark.django_db
+def test_fullscreen_is_limited_to_the_site_and_the_video_host(client):
+    response = client.get(reverse("index"))
+    policy = response.headers["Permissions-Policy"]
+    assert 'fullscreen=(self "https://tube.numerique.gouv.fr")' in policy
+    assert "autoplay=()" in policy
+
+
+@pytest.mark.django_db
 def test_proconnect_oidc_backend_claims(settings):
     settings.OIDC_OP_TOKEN_ENDPOINT = "https://example.com/token"
     settings.OIDC_OP_USER_ENDPOINT = "https://example.com/userinfo"
