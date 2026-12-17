@@ -1,45 +1,42 @@
 import dayjs from 'dayjs'
+import type { SuiviProcedure } from '../stores/suivi-procedure'
 import { LA_POSTE_SUIVI_BASE_URL } from '../services/config'
 
 export interface ContradictoireInfo {
   dateFin: string | null
+  dateDecision: string | null
   joursRestants: number
-  joursRestantsLabel: string
   isExpired: boolean
 }
 
 /**
- * Calculates contradictory period details (delivery date + 10 days)
- * @param arDate AR presentation date (ISO string)
+ * Calculates contradictory period details. The start day does not count and the 10th day
+ * still belongs to the author, so a decision is possible from the 11th day only.
+ * @param debut start date of the contradictory period (ISO string)
  */
-export const calculateContradictoire = (arDate: string | null | undefined): ContradictoireInfo => {
-  if (!arDate) {
-    return {
-      dateFin: null,
-      joursRestants: 0,
-      joursRestantsLabel: '',
-      isExpired: false,
-    }
+export const calculateContradictoire = (debut: string | null | undefined): ContradictoireInfo => {
+  if (!debut) {
+    return { dateFin: null, dateDecision: null, joursRestants: 0, isExpired: false }
   }
-  const fin = dayjs(arDate).add(10, 'day').startOf('day')
-  const today = dayjs().startOf('day')
-  const joursRestants = fin.diff(today, 'day')
-  let label = ''
-  if (joursRestants < 0) {
-    label = 'Le délai du contradictoire est expiré : vous pouvez continuer la procédure.'
-  } else if (joursRestants === 0) {
-    label = "Le délai du contradictoire expire aujourd'hui : vous pouvez continuer la procédure."
-  } else {
-    label =
-      "La période du contradictoire débute à la réception de l'accusé de réception, même si le courrier est refusé ou non réclamé. Vous pourrez continuer la procédure à la fin de cette période."
-  }
+  const fin = dayjs(debut).add(10, 'day').startOf('day')
+  const joursRestants = fin.diff(dayjs().startOf('day'), 'day')
   return {
     dateFin: fin.format('DD/MM/YYYY'),
+    dateDecision: fin.add(1, 'day').format('DD/MM/YYYY'),
     joursRestants,
-    joursRestantsLabel: label,
     isExpired: joursRestants < 0,
   }
 }
+
+/** "recherche_adresse" only pauses the procedure: a new letter starts the notification again. */
+export const isDecisionPrise = (suivi: Partial<SuiviProcedure>) =>
+  ['sanction', 'abandon'].includes(suivi.decision_poursuite ?? '')
+
+/** No contradictory period without notification: an incorrect address never holds the decision. */
+export const isContradictoireEnCours = (suivi: Partial<SuiviProcedure>) =>
+  suivi.ar_statut !== 'npai' &&
+  Boolean(suivi.ar_presentation_date) &&
+  !calculateContradictoire(suivi.ar_presentation_date).isExpired
 
 export const buildLaPosteSuiviUrl = (
   numeroSuivi: string | null | undefined,

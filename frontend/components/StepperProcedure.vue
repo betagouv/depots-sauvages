@@ -48,7 +48,7 @@
               <span
                 v-else-if="step.locked"
                 class="fr-badge fr-badge--sm fr-badge--warning fr-badge--no-icon"
-                >En attente des étapes précédentes</span
+                >{{ step.lockedLabel ?? 'En attente des étapes précédentes' }}</span
               >
             </div>
           </div>
@@ -79,6 +79,7 @@ export interface Step {
   completed?: boolean
   optional?: boolean
   locked?: boolean
+  lockedLabel?: string
   showBracket?: boolean
 }
 

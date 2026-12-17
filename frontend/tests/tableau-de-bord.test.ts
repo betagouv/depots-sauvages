@@ -87,6 +87,19 @@ describe('Rangement des dossiers en colonnes', () => {
     expect(placement.action.label).toBe("Indiquer le statut de l'AR")
   })
 
+  it.each([
+    ['AG1', 10, 'Courrier en garde, à attendre', undefined],
+    ['PC1', 10, "Courrier en cours d'acheminement", undefined],
+    ['AG1', 75, undefined, "Indiquer le statut de l'AR"],
+  ])('suivi La Poste %s envoyé il y a %i jours', (code, jours, info, label) => {
+    const placement = getPlacementProcedure(
+      dossier({ ...ENVOYE, lettre_envoyee_date: ilYA(jours), laposte_statut_code: code })
+    )
+    expect(placement.colonne).toBe('attente_reception')
+    expect(placement.info).toBe(info)
+    expect(placement.action.label).toBe(label)
+  })
+
   it('démarre le contradictoire à la date de présentation', () => {
     const placement = getPlacementProcedure(dossier(RECU(3)))
     expect(placement.colonne).toBe('contradictoire')

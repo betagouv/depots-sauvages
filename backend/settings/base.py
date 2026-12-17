@@ -52,6 +52,7 @@ INSTALLED_APPS = [
     "backend.proconnect",
     "backend.sentry",
     "backend.chatbot",
+    "backend.laposte",
 ]
 
 TRACKMAN_DATABASE_ALIAS = "stats_db"
@@ -175,6 +176,7 @@ THROTTLE_SAFE_RATE = "300/m"
 THROTTLE_UNSAFE_RATE = "60/m"
 THROTTLE_CHATBOT_RATE = "10/m"
 THROTTLE_CHATBOT_DAILY_RATE = "50/d"
+THROTTLE_LAPOSTE_RATE = "15/m"
 
 SPECTACULAR_SETTINGS = {
     "TITLE": "Dépôts Sauvages API",
@@ -256,6 +258,7 @@ PROCONNECT_ACCESS_RESTRICTIONS_ENABLED = True
 
 # External Services APIs
 RECHERCHE_ENTREPRISES_API_URL = "https://recherche-entreprises.api.gouv.fr"
+LAPOSTE_API_KEY = ""
 
 # Admin configuration
 ENABLE_ADMIN = True

@@ -125,3 +125,6 @@ DATA_UPLOAD_MAX_MEMORY_SIZE = env.int("DATA_UPLOAD_MAX_MEMORY_SIZE", default=262
 # Chatbot AI Configuration
 CHATBOT_ENABLED = env.bool("CHATBOT_ENABLED", default=True)
 CHATBOT_STAFF_ONLY = env.bool("CHATBOT_STAFF_ONLY", default=False)
+
+# API La Poste Suivi v2
+LAPOSTE_API_KEY = env("LAPOSTE_API_KEY", default="")

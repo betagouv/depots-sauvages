@@ -26,6 +26,8 @@ class SuiviProcedureResumeSerializer(serializers.ModelSerializer):
             "ar_recu",
             "ar_statut",
             "ar_presentation_date",
+            "laposte_statut_code",
+            "laposte_est_final",
             "decision_poursuite",
             "montant_fixe",
             "montant_amende",
@@ -39,6 +41,16 @@ class SuiviProcedureResumeSerializer(serializers.ModelSerializer):
             "montant_recouvre",
             "dossier_archive",
         ]
+
+
+LAPOSTE_READ_ONLY_FIELDS = (
+    "laposte_statut_code",
+    "laposte_statut_libelle",
+    "laposte_statut_date",
+    "laposte_est_final",
+    "laposte_derniere_synchro",
+    "laposte_erreur",
+)
 
 
 class SuiviProcedureSerializer(serializers.ModelSerializer):
@@ -80,9 +92,20 @@ class SuiviProcedureSerializer(serializers.ModelSerializer):
             "montant_recouvre",
             "dossier_archive",
             "observations_internes",
+            "laposte_statut_code",
+            "laposte_statut_libelle",
+            "laposte_statut_date",
+            "laposte_est_final",
+            "laposte_derniere_synchro",
+            "laposte_erreur",
         ]
 
-        read_only_fields = ("created", "modified", "constatation", "updated_by_name")
+        read_only_fields = (
+            "created",
+            "modified",
+            "constatation",
+            "updated_by_name",
+        ) + LAPOSTE_READ_ONLY_FIELDS
 
     def get_updated_by_name(self, obj):
         user = getattr(obj, "updated_by", None)
@@ -108,4 +131,4 @@ class SuiviProcedureStaffSerializer(SuiviProcedureSerializer):
             "modified",
             "constatation",
             "date_pilotage",
-        )
+        ) + LAPOSTE_READ_ONLY_FIELDS
