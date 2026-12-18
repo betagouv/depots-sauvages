@@ -14,9 +14,12 @@
         @close="closeDrawer"
       />
 
-      <div class="assistant-disclaimer fr-px-3w fr-py-1w fr-background-alt--blue-france">
-        <p class="fr-text--xs fr-mb-0">
-          <span class="fr-icon-information-line fr-icon--xs fr-mr-1v" aria-hidden="true"></span>
+      <div class="assistant-disclaimer fr-px-3w fr-py-3v fr-background-contrast--info">
+        <span
+          class="fr-icon-information-fill fr-icon--sm assistant-disclaimer-icon"
+          aria-hidden="true"
+        ></span>
+        <p class="fr-text--xs fr-mb-0 assistant-disclaimer-text">
           Cet assistant IA est expérimental, en cas de doute sur une de ses réponses, n’hésitez pas à
           nous contacter via
           <router-link to="/contact" class="fr-link fr-text--xs">le mail</router-link>.
@@ -310,8 +313,9 @@ watch(
       isUserScrolledUp.value = false
       if (!userStore.isAuthenticated) {
         userStore.fetchUserInfo(true).catch(() => {})
+      } else {
+        scrollToBottom(true)
       }
-      scrollToBottom(true)
       await nextTick()
       if (userStore.isAuthenticated && inputFormRef.value) {
         inputFormRef.value.focusInput()
@@ -367,7 +371,22 @@ watch(
 }
 
 .assistant-disclaimer {
-  border-bottom: 1px solid var(--border-default-grey, #e5e5e5);
+  display: flex;
+  align-items: flex-start;
+  gap: 0.625rem;
+  border-left: 3px solid var(--border-plain-info, #0063cb);
+  border-bottom: 1px solid var(--border-default-blue-france, #d0d7ff);
+}
+
+.assistant-disclaimer-icon {
+  color: var(--text-default-info, #0063cb);
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.assistant-disclaimer-text {
+  line-height: 1.45;
+  color: var(--text-default-grey, #161616);
 }
 
 .assistant-body {
