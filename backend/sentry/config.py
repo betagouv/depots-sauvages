@@ -2,6 +2,7 @@ from urllib.parse import urlparse
 
 import sentry_sdk
 from sentry_sdk.integrations.django import DjangoIntegration
+from sentry_sdk.integrations.logging import ignore_logger
 from sentry_sdk.integrations.redis import RedisIntegration
 
 IGNORED_ERRORS = [
@@ -105,4 +106,5 @@ def init_sentry(env, env_name, is_debug=False):
         before_send=sentry_before_send,
         debug=is_debug,
     )
+    ignore_logger("django.security.DisallowedHost")
     return extract_sentry_origin(dsn)

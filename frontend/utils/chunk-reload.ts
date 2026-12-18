@@ -3,11 +3,12 @@ import type { Router } from 'vue-router'
 const CHUNK_RELOAD_KEY = 'vite_chunk_reload_at'
 const CHUNK_RELOAD_COOLDOWN_MS = 10000
 
-const CHUNK_ERROR_MESSAGES = [
+export const CHUNK_ERROR_MESSAGES = [
   'Failed to fetch dynamically imported module',
   'error loading dynamically imported module',
   'Importing a module script failed',
   'Unable to preload CSS',
+  "Couldn't resolve component",
 ]
 
 /**
