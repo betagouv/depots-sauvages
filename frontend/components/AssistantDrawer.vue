@@ -14,20 +14,6 @@
         @close="closeDrawer"
       />
 
-      <div class="assistant-disclaimer-wrapper fr-px-3w fr-pt-2w">
-        <div class="assistant-disclaimer fr-px-2w fr-py-3v fr-background-contrast--info">
-          <span
-            class="fr-icon-information-fill fr-icon--sm assistant-disclaimer-icon"
-            aria-hidden="true"
-          ></span>
-          <p class="fr-text--xs fr-mb-0 assistant-disclaimer-text">
-            Cet assistant IA est expérimental, en cas de doute sur une de ses réponses, n’hésitez
-            pas à nous contacter via
-            <router-link to="/contact" class="fr-link fr-text--xs">le mail</router-link>.
-          </p>
-        </div>
-      </div>
-
       <section class="assistant-body fr-p-3w" ref="chatBodyRef" @scroll="handleScroll">
         <div v-if="!userStore.isAuthenticated" class="unauthenticated-container fr-my-auto">
           <LoginInvitation
@@ -370,29 +356,6 @@ watch(
   flex-direction: column;
   overflow: hidden;
   animation: slideIn 0.3s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-.assistant-disclaimer-wrapper {
-  background-color: #fafbfe;
-}
-
-.assistant-disclaimer {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.625rem;
-  border-radius: 10px;
-  border: 1px solid var(--border-default-blue-france, #d0d7ff);
-}
-
-.assistant-disclaimer-icon {
-  color: var(--text-default-info, #0063cb);
-  flex-shrink: 0;
-  margin-top: 1px;
-}
-
-.assistant-disclaimer-text {
-  line-height: 1.45;
-  color: var(--text-default-grey, #161616);
 }
 
 .assistant-body {
