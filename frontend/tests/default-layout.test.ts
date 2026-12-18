@@ -157,6 +157,8 @@ describe('Gabarit par défaut - affichage conditionnel du chatbot', () => {
       },
     })
 
-    expect(await screen.findByRole('button', { name: 'Assistant IA' })).toBeInTheDocument()
+    const btn = await screen.findByRole('button', { name: 'Assistant IA' })
+    expect(btn).toBeInTheDocument()
+    expect(btn.closest('.assistant-floating-trigger')).toBeInTheDocument()
   })
 })

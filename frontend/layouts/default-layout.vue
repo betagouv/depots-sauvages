@@ -23,29 +23,6 @@
             {{ userStore.userDisplayName }}
           </div>
         </div>
-        <div v-if="chatbotAvailable" class="fr-header__tools-item assistant-header-item">
-          <button
-            type="button"
-            class="assistant-pill-btn"
-            @click="openAssistant"
-            title="Ouvrir l'Assistant IA"
-            aria-label="Assistant IA"
-          >
-            <div class="assistant-pill-icon-glow">
-              <svg
-                class="assistant-pill-icon-svg"
-                viewBox="0 0 24 24"
-                fill="none"
-                xmlns="http://www.w3.org/2000/svg"
-                aria-hidden="true"
-              >
-                <path d="M12 2L13.8 8.2L20 10L13.8 11.8L12 18L10.2 11.8L4 10L10.2 8.2L12 2Z" fill="white" />
-                <path d="M19 16L20 19L23 20L20 21L19 24L18 21L15 20L18 19L19 16Z" fill="white" opacity="0.8" />
-              </svg>
-            </div>
-            <span class="assistant-pill-label">Assistant IA</span>
-          </button>
-        </div>
         <div v-if="userInfo?.is_staff" class="fr-header__tools-item admin-toggle-header-item">
           <DsfrToggleSwitch
             label="Mode admin"
@@ -130,6 +107,42 @@
       </template>
     </DsfrFooter>
 
+    <!-- Bouton flottant Assistant IA (en bas à droite, à côté de Crisp si actif) -->
+    <div
+      v-if="chatbotAvailable && !isAssistantOpen"
+      class="assistant-floating-trigger"
+      :class="{ 'assistant-floating-trigger--with-crisp': isCrispActive }"
+    >
+      <button
+        type="button"
+        class="assistant-pill-btn"
+        @click="openAssistant"
+        title="Ouvrir l'Assistant IA"
+        aria-label="Assistant IA"
+      >
+        <div class="assistant-pill-icon-glow">
+          <svg
+            class="assistant-pill-icon-svg"
+            viewBox="0 0 24 24"
+            fill="none"
+            xmlns="http://www.w3.org/2000/svg"
+            aria-hidden="true"
+          >
+            <path
+              d="M12 2L13.8 8.2L20 10L13.8 11.8L12 18L10.2 11.8L4 10L10.2 8.2L12 2Z"
+              fill="white"
+            />
+            <path
+              d="M19 16L20 19L23 20L20 21L19 24L18 21L15 20L18 19L19 16Z"
+              fill="white"
+              opacity="0.8"
+            />
+          </svg>
+        </div>
+        <span class="assistant-pill-label">Assistant IA</span>
+      </button>
+    </div>
+
     <!-- Volet latéral Assistant IA -->
     <AssistantDrawer v-if="chatbotAvailable" :is-open="isAssistantOpen" @close="isAssistantOpen = false" />
   </div>
@@ -150,7 +163,7 @@ import { useRoute, useRouter } from 'vue-router'
 import AssistantDrawer from '../components/AssistantDrawer.vue'
 import { useBreadcrumb } from '../composables/useBreadcrumb'
 import { getBypassAuthConfig, getChatbotStatus } from '../services/api'
-import { PROCONNECT_ENABLED } from '../services/config'
+import { CRISP_ENABLED, PROCONNECT_ENABLED } from '../services/config'
 import { LOGIN_URL, LOGOUT_URL } from '../services/urls'
 import { useAdminModeStore } from '../stores/admin-mode'
 import { useUserStore } from '../stores/user'
@@ -167,14 +180,10 @@ const adminModeStore = useAdminModeStore()
 const userStore = useUserStore()
 const chatbotAvailable = ref(false)
 const isAssistantOpen = ref(false)
+const isCrispActive = computed(() => CRISP_ENABLED && Boolean(import.meta.env.VITE_CRISP_WEBSITE_ID))
 
 const openAssistant = () => {
   isAssistantOpen.value = true
-  // En mobile, si le menu modal DSFR est ouvert, on déclenche le clic sur le bouton de fermeture
-  const closeMenuBtn = document.getElementById('close-button')
-  if (closeMenuBtn) {
-    closeMenuBtn.click()
-  }
 }
 const logoText = ['Ministère', 'de l’intérieur']
 const { dynamicLabel, setCurrentPageLabel } = useBreadcrumb()
@@ -347,10 +356,15 @@ const afterMandatoryLinks = [
   white-space: nowrap;
 }
 
-.assistant-header-item {
-  display: flex;
-  align-items: center;
-  margin-right: 1.25rem;
+.assistant-floating-trigger {
+  position: fixed;
+  bottom: 1.25rem;
+  right: 1.25rem;
+  z-index: 1040;
+}
+
+.assistant-floating-trigger--with-crisp {
+  right: 5.5rem;
 }
 
 /* Style Pill Premium inspiré du bouton Agent moderne */
@@ -417,18 +431,12 @@ const afterMandatoryLinks = [
 }
 
 @media (max-width: 767px) {
-  .assistant-header-item {
-    margin-right: 0;
-    padding-top: 0.75rem;
-    padding-bottom: 0.75rem;
-    border-bottom: 1px solid var(--border-default-grey);
-    width: 100%;
-    justify-content: space-between;
+  .assistant-floating-trigger {
+    bottom: 1rem;
+    right: 1rem;
   }
-  .assistant-pill-btn {
-    width: 100%;
-    justify-content: center;
-    padding: 0.5rem 1rem;
+  .assistant-floating-trigger--with-crisp {
+    right: 5rem;
   }
   .admin-toggle-header-item {
     margin-right: 0;
