@@ -960,8 +960,7 @@ def test_openai_adapter_preserves_system_context_rag_and_filters_roles(monkeypat
     )
     # 1. Pure 15-message history without context/RAG -> 1 system + 10 history
     long_history = [
-        {"role": "user" if i % 2 == 0 else "assistant", "content": f"Message {i}"}
-        for i in range(15)
+        {"role": "user" if i % 2 == 0 else "assistant", "content": f"Tour {i}"} for i in range(15)
     ]
     list(adapter.stream_chat(messages=long_history, context={}))
     assert len(captured) == 1
@@ -971,7 +970,7 @@ def test_openai_adapter_preserves_system_context_rag_and_filters_roles(monkeypat
     assert payload["max_tokens"] == DEFAULT_MAX_OUTPUT_TOKENS
     assert len(payload["messages"]) == 1 + MAX_HISTORY_MESSAGES
     assert payload["messages"][0]["role"] == "system"
-    assert payload["messages"][-1]["content"] == "Message 14"
+    assert payload["messages"][-1]["content"] == "Tour 14"
     # 2. Long history + session context + RAG + injected system role + tool_calls + oversized msg
     captured.clear()
     ctx = {"profil_usager": "utilisateur_avec_procedures", "procedures_count": 2}

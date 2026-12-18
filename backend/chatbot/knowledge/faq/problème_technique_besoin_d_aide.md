@@ -1,13 +1,5 @@
 # FAQ - ❓Problème technique / Besoin d'aide
 
-## Comment créer un compte Stop Dépôt Sauvage ? <!-- slug: comment-se-creer-un-compte-proconnect -->
-
-Rendez-vous sur [https://stopdepotsauvage.beta.gouv.fr/demarrer-constatation](/demarrer-constatation) et cliquez sur « Se connecter avec ProConnect » : cela crée votre compte sécurisé. 
-
-Si vous n’avez pas encore de compte ProConnect, consultez la question suivante.
-
----
-
 ## Comment se créer un compte ProConnect ? <!-- slug: comment-se-creer-un-compte-proconnect -->
 
 Suivez le guide pour créer votre compte ProConnect : [https://proconnect.crisp.help/fr/article/utiliser-proconnect-au-sein-dune-collectivite-ou-dune-mairie-1mobnb6/](https://proconnect.crisp.help/fr/article/utiliser-proconnect-au-sein-dune-collectivite-ou-dune-mairie-1mobnb6/)
@@ -51,6 +43,14 @@ Le support de présentation est envoyé aux participants après la session ; s�
 ## Puis-je obtenir les coordonnées d’autres communes utilisatrices ? <!-- slug: puis-je-obtenir-les-coordonnees-dautres-communes-utilisatrices -->
 
 Nous ne pouvons pas communiquer les coordonnées des communes utilisatrices sans leur accord préalable : les coordonnées professionnelles nominatives de leurs interlocuteurs sont des données à caractère personnel, dont la transmission à un tiers doit s’inscrire dans un cadre juridique approprié (RGPD).
+
+---
+
+## Comment créer un compte sur Stop Dépôt Sauvage <!-- slug: comment-creer-un-compte-sur-stop-depot-sauvage -->
+
+Rendez-vous sur [https://stopdepotsauvage.beta.gouv.fr/demarrer-constatation](/demarrer-constatation) et cliquez sur « Se connecter avec ProConnect » : cela crée votre compte sécurisé. 
+
+Si vous n’avez pas encore de compte ProConnect, consultez la question suivante.
 
 ---
 
