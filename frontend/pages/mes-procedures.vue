@@ -1,22 +1,28 @@
 <template>
-  <div class="fr-container--fluid fr-px-2w fr-px-md-4w fr-py-5w">
-    <div class="fr-grid-row fr-grid-row--middle fr-mb-2w">
-      <div class="fr-col">
-        <h1>Mes procédures</h1>
-        <p v-if="userStore.hasTeam && userStore.teamName" class="fr-text--lead fr-text-mention--grey fr-mb-0">
-          Procédures partagées de l'organisation : <strong>{{ userStore.teamName }}</strong>
-        </p>
-        <p v-if="userStore.userDisplayName" class="fr-text--sm fr-text-mention--grey fr-mb-0" :class="{ 'fr-mt-1v': userStore.hasTeam }">
-          Connecté en tant que : <strong>{{ userStore.userDisplayName }}</strong>
-        </p>
-      </div>
-      <div v-if="userInfo?.is_authenticated && procedures.length > 0" class="fr-col-auto">
-        <router-link to="/demarrer-constatation" class="fr-btn">
-          <span class="fr-icon-add-line fr-mr-1w" aria-hidden="true"></span>
-          Démarrer une constatation
-        </router-link>
+  <div>
+    <div class="fr-background-alt--blue-france fr-mb-6w fr-py-6w">
+      <div class="fr-container">
+        <div class="fr-grid-row fr-grid-row--middle">
+          <div class="fr-col">
+            <h1 class="fr-h1 fr-mb-2w">Mes procédures</h1>
+            <p v-if="userStore.hasTeam && userStore.teamName" class="fr-text--lead fr-text-mention--grey fr-mb-0">
+              Procédures partagées de l'organisation : <strong>{{ userStore.teamName }}</strong>
+            </p>
+            <p v-if="userStore.userDisplayName" class="fr-text--sm fr-text-mention--grey fr-mb-0" :class="{ 'fr-mt-1v': userStore.hasTeam }">
+              Connecté en tant que : <strong>{{ userStore.userDisplayName }}</strong>
+            </p>
+          </div>
+          <div v-if="userInfo?.is_authenticated && procedures.length > 0" class="fr-col-auto">
+            <router-link to="/demarrer-constatation" class="fr-btn">
+              <span class="fr-icon-add-line fr-mr-1w" aria-hidden="true"></span>
+              Démarrer une constatation
+            </router-link>
+          </div>
+        </div>
       </div>
     </div>
+
+    <div class="fr-container--fluid fr-px-2w fr-px-md-4w fr-pb-5w">
 
     <Chargement v-if="showLoading" message="Récupération de vos procédures..." />
 
@@ -122,6 +128,7 @@
       <AucuneProcedureBox v-else class="fr-mt-5w" />
     </div>
     <LoginInvitation v-else />
+    </div>
   </div>
 </template>
 
