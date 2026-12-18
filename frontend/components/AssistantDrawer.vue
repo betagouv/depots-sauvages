@@ -14,6 +14,18 @@
         @close="closeDrawer"
       />
 
+      <div class="assistant-disclaimer fr-px-3w fr-py-1w fr-background-alt--blue-france">
+        <p class="fr-text--xs fr-mb-0">
+          <span class="fr-icon-information-line fr-icon--xs fr-mr-1v" aria-hidden="true"></span>
+          Cet assistant IA est expérimental, en cas de doute sur une de ses réponses, n’hésitez pas à
+          nous contacter via
+          <a v-if="contactEmail" :href="`mailto:${contactEmail}`" class="fr-link fr-text--xs">
+            le mail ({{ contactEmail }})
+          </a>
+          <router-link v-else to="/contact" class="fr-link fr-text--xs">le mail</router-link>.
+        </p>
+      </div>
+
       <section class="assistant-body fr-p-3w" ref="chatBodyRef" @scroll="handleScroll">
         <div v-if="!userStore.isAuthenticated" class="unauthenticated-container fr-my-auto">
           <LoginInvitation
@@ -133,6 +145,7 @@ const emit = defineEmits<{
 
 const route = useRoute()
 const userStore = useUserStore()
+const contactEmail = import.meta.env.VITE_CONTACT_EMAIL || ''
 
 const drawerRef = ref<HTMLElement | null>(null)
 const chatBodyRef = ref<HTMLElement | null>(null)
@@ -355,6 +368,10 @@ watch(
   flex-direction: column;
   overflow: hidden;
   animation: slideIn 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.assistant-disclaimer {
+  border-bottom: 1px solid var(--border-default-grey, #e5e5e5);
 }
 
 .assistant-body {

@@ -202,6 +202,9 @@ describe('useChatbotSession & AssistantDrawer', () => {
 
     expect(wrapper.text()).toContain('Stop Dépôt Sauvage')
     expect(wrapper.text()).not.toContain('Stop Dépot Sauvage')
+    expect(wrapper.text()).toContain(
+      'Cet assistant IA est expérimental, en cas de doute sur une de ses réponses, n’hésitez pas à nous contacter via'
+    )
 
     const textarea = wrapper.find('#assistant-chat-input')
     expect(textarea.attributes('maxlength')).toBe('2000')
