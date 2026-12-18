@@ -8,10 +8,20 @@ function getSharedEnv(key: string, env: Record<string, string>, defaultValue = '
   )
 }
 
+function stripDjangoTemplateTagsInDev() {
+  return {
+    name: 'strip-django-template-tags-in-dev',
+    apply: 'serve' as const,
+    transformIndexHtml(html: string) {
+      return html.replace(/\{%\s*if\s+[^%]+%\}[\s\S]*?\{%\s*endif\s*%\}/g, '')
+    },
+  }
+}
+
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
   return {
-    plugins: [vue()],
+    plugins: [vue(), stripDjangoTemplateTagsInDev()],
     resolve: {
       alias: {
         '@': path.resolve(import.meta.dirname, 'frontend'),

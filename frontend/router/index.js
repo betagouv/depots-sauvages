@@ -75,7 +75,7 @@ const router = createRouter({
       path: '/mes-procedures',
       name: 'MesProcedures',
       component: () => import('../pages/mes-procedures.vue'),
-      meta: { title: 'Mes procédures', fullWidth: true },
+      meta: { breadcrumbBand: true, title: 'Mes procédures' },
     },
     {
       path: '/se-preparer',
