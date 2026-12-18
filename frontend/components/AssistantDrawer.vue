@@ -1,10 +1,10 @@
 <template>
-  <div v-if="isOpen" class="assistant-drawer-overlay" @click.self="closeDrawer">
+  <div v-if="isOpen" class="assistant-drawer-overlay">
     <div
       ref="drawerRef"
       class="assistant-drawer"
       role="dialog"
-      aria-modal="true"
+      aria-modal="false"
       aria-labelledby="assistant-drawer-title"
       tabindex="-1"
     >
@@ -347,16 +347,16 @@ watch(
   left: 0;
   width: 100vw;
   height: 100vh;
-  background-color: rgba(0, 0, 18, 0.45);
-  backdrop-filter: blur(4px);
+  background-color: transparent;
+  pointer-events: none;
   z-index: 1050;
   display: flex;
   justify-content: flex-end;
-  animation: fadeIn 0.25s cubic-bezier(0.16, 1, 0.3, 1);
   padding: 1rem;
 }
 
 .assistant-drawer {
+  pointer-events: auto;
   width: 520px;
   max-width: 100%;
   height: calc(100vh - 2rem);
