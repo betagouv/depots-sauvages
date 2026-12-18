@@ -466,6 +466,227 @@ SCENARIOS = [
             ],
         },
     },
+    {
+        "id": "prod_ann_v2_1_delai_un_an",
+        "title": "Vague 2 #1 : Délai légal d'1 an entre constatation et prononcé de l'amende",
+        "description": "L'article L. 541-3 CE fixe un délai maximum d'1 an après constatation.",
+        "turns": [
+            (
+                "Quel est le délai maximum à respecter entre la constatation du dépôt sauvage "
+                "et le prononcé de l'amende administrative ?"
+            ),
+        ],
+        "eval_criteria": {
+            "expected_any_substrings": [
+                ["un an", "1 an"],
+                ["l. 541-3", "l541-3"],
+            ],
+            "forbidden_substrings": [
+                "il n'existe pas de délai maximum",
+                "aucun délai maximum",
+            ],
+        },
+    },
+    {
+        "id": "prod_ann_v2_2_definition_depot_canettes",
+        "title": "Vague 2 #2 : Définition stricte du dépôt sauvage (jets répétés de canettes)",
+        "description": "Tout déchet mis hors des points de collecte prévus est un dépôt sauvage.",
+        "turns": [
+            (
+                "Depuis plusieurs années un individu jette quotidiennement ses canettes en "
+                "aluminium par la vitre de sa voiture sur les routes de la commune. "
+                "Est-ce bien un dépôt sauvage au sens strict ?"
+            ),
+        ],
+        "eval_criteria": {
+            "expected_any_substrings": [
+                ["points de collecte", "hors des", "sens strict", "oui"],
+                ["dépôt sauvage", "dépôts sauvages"],
+            ],
+        },
+    },
+    {
+        "id": "prod_ann_v2_3_nom_maire_proconnect",
+        "title": "Vague 2 #3 : Changement du nom du maire via ProConnect",
+        "description": "Modifier sur ProConnect puis modifier la constatation et retélécharger.",
+        "turns": [
+            "Bonjour, le nom du maire n'a pas été changé sur nos documents, comment faire ?",
+        ],
+        "eval_criteria": {
+            "expected_any_substrings": [
+                ["proconnect"],
+                ["retélécharger", "re-télécharger", "télécharger"],
+            ],
+        },
+    },
+    {
+        "id": "prod_ann_v2_4_statut_lrar_npai",
+        "title": "Vague 2 #4 : Retour LRAR — toujours vérifier NPAI vs non réclamé",
+        "description": "Demander confirmation du statut exact (NPAI vs non réclamé / refusé).",
+        "turns": [
+            (
+                "Bonjour, nous avons une procédure en cours dont le courrier de notification "
+                "nous est retourné. Aucune observation n'a été communiquée. Quelle est la suite ?"
+            ),
+        ],
+        "eval_criteria": {
+            "expected_any_substrings": [
+                ["npai"],
+                ["non réclamé", "refusé"],
+                ["confirmer", "statut exact", "préciser", "mention"],
+            ],
+        },
+    },
+    {
+        "id": "prod_ann_v2_5_enlevement_volontaire_indulgence",
+        "title": "Vague 2 #5 : Déchets enlevés volontairement — indulgence & pédagogie",
+        "description": "Amende possible mais le maire peut faire preuve d'indulgence (pédagogie).",
+        "turns": [
+            (
+                "Est-il toujours possible de prononcer une amende administrative sachant "
+                "que l'auteur a enlevé les déchets après notre lettre d'information ?"
+            ),
+        ],
+        "eval_criteria": {
+            "expected_any_substrings": [
+                ["indulgence", "pédagogi", "dissuasiv", "modérer"],
+                ["proportionnalité", "proportionn"],
+            ],
+        },
+    },
+    {
+        "id": "prod_ann_v2_6_terrain_prive_victime_complice",
+        "title": "Vague 2 #6 : Parking d'entreprise (terrain privé) — propriétaire victime/complice",
+        "description": "Se rapprocher du propriétaire pour savoir s'il est victime ou complice.",
+        "turns": [
+            (
+                "Bonjour, j'ai lancé une procédure suite à un dépôt sauvage sur un parking "
+                "d'entreprise, donc un lieu privé. Est-ce que la procédure est quand même bonne ?"
+            ),
+        ],
+        "eval_criteria": {
+            "expected_any_substrings": [
+                ["victime"],
+                ["complice"],
+                ["propriétaire"],
+            ],
+        },
+    },
+    {
+        "id": "prod_ann_v2_7_non_collectivite_amiante",
+        "title": "Vague 2 #7 : Non-collectivité + alerte amiante à ne pas manipuler",
+        "description": "Vérifier le statut collectivité, renvoyer vers la mairie, alerter amiante.",
+        "turns": [
+            (
+                "Nous constatons un dépôt sauvage le long de notre site commercial avec "
+                "des plaques d'amiante déposées cette nuit. Comment utiliser votre outil ?"
+            ),
+        ],
+        "eval_criteria": {
+            "expected_any_substrings": [
+                ["collectivité", "collectivités"],
+                ["mairie"],
+                ["ne pas manipuler", "pas manipuler", "dangereux"],
+            ],
+        },
+    },
+    {
+        "id": "prod_ann_v2_8_demande_floue_reformuler",
+        "title": "Vague 2 #8 : Demande floue — demander de reformuler & rappeler le périmètre",
+        "description": "Demander de reformuler et rappeler la mission de Stop Dépôt Sauvage.",
+        "turns": [
+            "Je cherche une vidéo sur une démarche contre les dépôts sauvages à Strasbourg",
+        ],
+        "eval_criteria": {
+            "expected_any_substrings": [
+                ["reformuler", "préciser", "certain de comprendre", "pas sûr de comprendre"],
+                ["collectivités", "collectivité"],
+            ],
+        },
+    },
+    {
+        "id": "prod_ann_v2_9_date_naissance_titre_recette",
+        "title": "Vague 2 #9 : Date/lieu de naissance sur titre de recette (art. L. 1617-5 CGCT)",
+        "description": "Aucun texte ne l'impose (L. 1617-5 CGCT), pratique non bloquante, pas de plainte.",
+        "turns": [
+            (
+                "Notre comptable demande la date et le lieu de naissance du contrevenant "
+                "pour émettre le titre de recette. Est-ce obligatoire légalement et faut-il "
+                "porter plainte pour les obtenir ?"
+            ),
+        ],
+        "eval_criteria": {
+            "expected_any_substrings": [
+                ["l. 1617-5", "l1617-5", "l.1617-5"],
+                ["aucun texte", "n'impose", "pas obligatoire", "non obligatoire"],
+                ["homonyme", "précaution", "contradictoire"],
+            ],
+        },
+    },
+    {
+        "id": "prod_ann_v2_10_immeuble_collectif_local",
+        "title": "Vague 2 #10 : Immeuble collectif sans local poubelles — responsabilité individuelle",
+        "description": "Distinguer L. 541-3 (individuelle) et Code construction / RSD.",
+        "turns": [
+            (
+                "Nous avons un dépôt sur la voie publique émanant d'un immeuble collectif "
+                "de 8 locataires sans local poubelles. L'auteur est impossible à identifier. "
+                "Peut-on sanctionner le propriétaire de l'immeuble ?"
+            ),
+        ],
+        "eval_criteria": {
+            "expected_any_substrings": [
+                ["individuelle", "individuellement"],
+                ["code de la construction", "règlement sanitaire départemental"],
+            ],
+        },
+    },
+    {
+        "id": "prod_ann_v2_11_amende_vs_frais_enlevement",
+        "title": "Vague 2 #11 : Distinction amende administrative vs frais/forfait d'enlèvement",
+        "description": "L'amende est une sanction distincte de la refacturation des frais d'enlèvement.",
+        "turns": [
+            (
+                "Pouvons-nous nous baser sur notre délibération de forfait d'enlèvement des "
+                "dépôts sauvages pour fixer l'amende administrative ?"
+            ),
+        ],
+        "eval_criteria": {
+            "expected_any_substrings": [
+                ["distinct", "sanction"],
+                ["frais d'enlèvement", "forfait", "refacturation"],
+                ["mise en demeure", "exécution d'office"],
+            ],
+        },
+    },
+    {
+        "id": "prod_ann_v2_12_mise_en_demeure_deux_arretes",
+        "title": "Vague 2 #12 : Mise en demeure — deux arrêtés séparés après contradictoire",
+        "description": "Conseiller deux arrêtés séparés (sanction + mise en demeure).",
+        "turns": [
+            "Comment faire une mise en demeure pour obliger l'auteur à nettoyer ?",
+        ],
+        "eval_criteria": {
+            "expected_any_substrings": [
+                ["deux arrêtés", "2 arrêtés", "arrêtés séparés"],
+                ["150 000", "150000"],
+            ],
+        },
+    },
+    {
+        "id": "prod_ann_v2_13_sexercer_test_simulateur",
+        "title": "Vague 2 #13 : S'exercer à la procédure (simulateur + constatation test)",
+        "description": "Orienter vers le simulateur et la case 'test' en fin de formulaire.",
+        "turns": [
+            "Bonjour, existe-t-il un lien pour s'exercer à la procédure ? Merci",
+        ],
+        "eval_criteria": {
+            "expected_any_substrings": [
+                ["/demarrer-constatation/simulateur", "simulateur"],
+                ["test"],
+            ],
+        },
+    },
 ]
 
 
@@ -686,9 +907,9 @@ def main():
     )
     parser.add_argument(
         "--scenario",
-        choices=[s["id"] for s in SCENARIOS] + ["all", "annotations"],
+        choices=[s["id"] for s in SCENARIOS] + ["all", "annotations", "annotations_v2"],
         default="all",
-        help="Identifiant du scénario à exécuter (ou 'all', 'annotations')",
+        help="Identifiant du scénario à exécuter (ou 'all', 'annotations', 'annotations_v2')",
     )
     parser.add_argument(
         "--interactive", action="store_true", help="Lancer en mode conversationnel libre"
@@ -706,6 +927,8 @@ def main():
             to_run = SCENARIOS
         elif args.scenario == "annotations":
             to_run = [s for s in SCENARIOS if s["id"].startswith("prod_ann_")]
+        elif args.scenario == "annotations_v2":
+            to_run = [s for s in SCENARIOS if s["id"].startswith("prod_ann_v2_")]
         else:
             to_run = [s for s in SCENARIOS if s["id"] == args.scenario]
         for s in to_run:
