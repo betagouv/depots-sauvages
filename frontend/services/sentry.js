@@ -1,4 +1,5 @@
 import * as Sentry from '@sentry/vue'
+import { CHUNK_ERROR_MESSAGES } from '../utils/chunk-reload'
 import { SENTRY_DEBUG, SENTRY_DSN, SENTRY_ENABLED } from './config'
 
 export function initSentry(app, router) {
@@ -22,7 +23,9 @@ export function initSentry(app, router) {
       'Non-Error promise rejection captured',
       'this.o.at is not a function',
       'uncaught exception: undefined',
+      'NetworkError when attempting to fetch resource.',
       /Jsloader error/i,
+      ...CHUNK_ERROR_MESSAGES,
     ],
     denyUrls: [
       /client\.crisp\.chat/i,
