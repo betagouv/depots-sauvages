@@ -22,8 +22,8 @@ Oui, **des photos simples prises avec un smartphone suffisent parfaitement** pou
 Une commune peut se préparer simplement avant même de rencontrer son premier dépôt sauvage :
 
 - **Aucune délibération préalable ni arrêté cadre n'est obligatoire** pour utiliser la procédure administrative de l'article L. 541-3 du Code de l'environnement.
-- **Qui peut constater ?** Le maire, ses adjoints (OPJ), les policiers municipaux, les gardes champêtres, ainsi que tout agent communal habilité/commissionné par le maire (modèle d'arrêté disponible sur Stop Dépôt Sauvage).
-- **Qui signe les actes ?** Le rapport de constatation est signé par la personne qui constate ; la lettre d'information contradictoire et l'arrêté de sanction sont signés par le maire (ou un adjoint disposant d'une délégation).
+- **Qui peut constater ?** Le maire, ses adjoints (OPJ), les policiers municipaux et les gardes champêtres (qui n'ont **pas besoin d'un arrêté de commissionnement spécifique** du maire, étant déjà habilités par nature), ainsi que tout autre agent communal habilité/commissionné par arrêté du maire (modèle d'arrêté disponible sur Stop Dépôt Sauvage).
+- **Qui signe les actes ?** Le rapport de constatation est signé par la personne qui constate ; la lettre d'information contradictoire et l'arrêté de sanction sont signés par le maire, ou par un adjoint disposant d'une délégation de fonctions/signature (**art. L. 2122-18 du CGCT** pour les communes ; **art. L. 5211-9 du CGCT** pour un EPCI).
 - **Zone Police nationale (ZPN) vs Gendarmerie** : la procédure administrative (art. L. 541-3 CE) relève du pouvoir de police administrative du maire et s'applique **partout**, que la commune soit en zone Police nationale ou en zone Gendarmerie.
 
 ## Qualifier un cas concret : éligibilité à la procédure administrative (L. 541-3 CE)
@@ -34,6 +34,11 @@ La procédure administrative sur Stop Dépôt Sauvage s'applique lorsque **trois
 3. Une **constatation** réalisée par le maire ou un agent habilité.
 
 En l'absence d'auteur identifiable, la procédure administrative contre un contrevenant ne peut pas aboutir : il convient alors de signaler les faits aux forces de l'ordre si nécessaire ou de documenter le site pour prévenir les récidives.
+
+## Dépôt sur terrain privé (habitation, lotissement, brise-vues, parking d'entreprise)
+
+La procédure administrative de l'article L. 541-3 du Code de l'environnement s'applique aussi lorsque des déchets (y compris des VHU ou de la ferraille) sont entreposés sur un **terrain privé** (abords d'une habitation, jardin, lotissement, parking privé).
+- **Précaution essentielle lors du constat** : les agents ne doivent **pas pénétrer sur une propriété privée sans autorisation** du propriétaire ou de l'occupant. Les constatations et les photos doivent être réalisées **depuis la voie publique ou l'espace public** (ou depuis une parcelle voisine avec accord).
 
 ## Petits déchets et mégots : la procédure administrative s'applique-t-elle ?
 

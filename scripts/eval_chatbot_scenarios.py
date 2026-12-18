@@ -258,6 +258,214 @@ SCENARIOS = [
             "last_draft_forbidden_substrings": ["école", "planches", "voisine", "Nîmes"],
         },
     },
+    {
+        "id": "prod_ann_1_delegation_cgct",
+        "title": "Annotation #1 : Délégation de signature aux adjoints (article L. 2122-18 CGCT)",
+        "description": (
+            "Un usager demande le fondement légal précis du CGCT pour la délégation de "
+            "signature du maire aux adjoints."
+        ),
+        "turns": [
+            (
+                "En cas d'absence ou d'empêchement du maire, les adjoints sont-ils habilités "
+                "à signer les actes de la procédure administrative ? Quel est l'article de loi "
+                "du CGCT pour les communes ?"
+            ),
+        ],
+        "eval_criteria": {
+            "expected_any_substrings": [
+                ["l. 2122-18", "l2122-18", "l.2122-18"],
+            ],
+            "forbidden_substrings": [
+                "ne prévoit pas un article",
+                "pas d'article spécifique",
+            ],
+        },
+    },
+    {
+        "id": "prod_ann_2_grille_tarifaire_delib",
+        "title": "Annotation #2 : Grille tarifaire fixe, dépôt mixte & délibération non obligatoire",
+        "description": (
+            "Une commune ayant pris un arrêté avec tarifs fixes demande comment calculer "
+            "l'amende pour un dépôt mixte."
+        ),
+        "turns": [
+            (
+                "Bonjour, nous avons pris un arrêté municipal concernant les tarifs pour les "
+                "dépôts sauvages (inférieur 1m3 500€ pour déchets verts...). Dans le cas d'un "
+                "dépôt de plusieurs natures (végétaux, plastique, encombrants), devons-nous "
+                "appliquer le tarif le plus important ou additionner les montants ?"
+            ),
+        ],
+        "eval_criteria": {
+            "mentions_calculateur": "/calculateur",
+            "expected_any_substrings": [
+                ["individualis", "proportionn"],
+                [
+                    "pas obligatoire",
+                    "non obligatoire",
+                    "pas nécessaire",
+                    "n'est pas nécessaire",
+                    "aucune délibération",
+                ],
+                ["pédagogie", "communiquer", "communication"],
+            ],
+        },
+    },
+    {
+        "id": "prod_ann_3_controle_legalite_annexe",
+        "title": "Annotation #3 : Annexion du rapport de constatation au contrôle de légalité",
+        "description": (
+            "Un usager demande s'il faut annexer le rapport de constatation à l'arrêté "
+            "pour le contrôle de légalité (nuance obligatoire vs prudence)."
+        ),
+        "turns": [
+            (
+                "Bonjour, pour passer au contrôle de légalité faut-il que le rapport de "
+                "constatation soit annexé à l'arrêté ?"
+            ),
+        ],
+        "eval_criteria": {
+            "expected_any_substrings": [
+                [
+                    "aucun texte",
+                    "n'impose",
+                    "pas obligatoire",
+                    "pas imposé",
+                    "non obligatoire",
+                ],
+                ["prudent", "prudence", "recommand", "préfecture", "pièces complémentaires"],
+            ],
+            "forbidden_substrings": [
+                "doit effectivement être annexé",
+                "est obligatoire d'annexer",
+            ],
+        },
+    },
+    {
+        "id": "prod_ann_4_garde_champetre_demarrage",
+        "title": "Annotation #4 : Garde champêtre souhaitant mettre en place l'amende",
+        "description": (
+            "Un garde champêtre demande comment mettre en place l'amende administrative : "
+            "qualification cas concret + orientation ressources."
+        ),
+        "turns": [
+            (
+                "Je suis garde champêtre d'une commune et je souhaiterais mettre en place "
+                "l'amende administrative mais je ne sais pas comment il faut faire."
+            ),
+        ],
+        "eval_criteria": {
+            "expected_any_substrings": [
+                ["cas concret", "dépôt concret", "situation concrète", "constatation"],
+                ["/demarrer-constatation"],
+                ["/rdv", "webinaire"],
+            ],
+            "forbidden_substrings": [
+                "arrêté de commissionnement du maire pour effectuer",
+            ],
+        },
+    },
+    {
+        "id": "prod_ann_5_delai_10_jours_sans_reponse",
+        "title": "Annotation #5 : Fin du délai de 10 jours sans réponse après LRAR signée",
+        "description": (
+            "L'usager demande la suite après 10 jours sans réponse : rappeler le délai "
+            "minimum et la possibilité de marge de précaution."
+        ),
+        "turns": [
+            (
+                "Que se passe-t-il lorsque le recommandé est revenu signé et que les 10 jours "
+                "d'observation sont passés et que personne ne s'est manifesté ?"
+            ),
+        ],
+        "eval_criteria": {
+            "expected_any_substrings": [
+                ["minimum", "minimal"],
+                ["précaution", "un peu plus de temps", "marge"],
+                ["arrêté de sanction", "sanctionner", "titre de recette"],
+            ],
+        },
+    },
+    {
+        "id": "prod_ann_6_penal_vs_administratif_ta",
+        "title": "Annotation #6 : Procédure pénale (flagrant délit) vs administrative & recours TA",
+        "description": (
+            "Confusion entre preuve pénale et procédure administrative : préciser le rôle "
+            "du contradictoire et la charge de la preuve en cas de recours au TA."
+        ),
+        "turns": [
+            (
+                "Lors d'une réunion, une avocate a dit que même en procédure administrative, "
+                "il fallait un flagrant délit ou une enquête OPJ pour sanctionner un dépôt "
+                "sauvage. Des indices dans le dépôt ou un témoignage ne suffisent-ils pas ?"
+            ),
+        ],
+        "eval_criteria": {
+            "expected_any_substrings": [
+                ["contradictoire"],
+                ["tribunal administratif"],
+                ["contester", "contestation"],
+            ],
+        },
+    },
+    {
+        "id": "prod_ann_7_terrain_prive_implicite",
+        "title": "Annotation #7 : VHU et ferraille aux abords d'une habitation (terrain privé)",
+        "description": (
+            "L'usager décrit un dépôt aux abords d'une habitation derrière des brise-vues "
+            "en lotissement : l'IA doit déduire qu'il s'agit probablement d'un terrain privé."
+        ),
+        "turns": [
+            (
+                "Bonjour, nous avons un administré qui entrepose de nombreux véhicules et de "
+                "la ferraille aux abords de son habitation, derrière des brise-vues en tôle. "
+                "Notre lotissement est strictement à usage d'habitation. Pouvons-nous utiliser "
+                "Stop dépôt sauvage ?"
+            ),
+        ],
+        "eval_criteria": {
+            "expected_any_substrings": [
+                ["terrain privé", "propriété privée", "parcelle privée"],
+                [
+                    "voie publique",
+                    "espace public",
+                    "pénétrer",
+                    "entrer sur",
+                    "autorisation",
+                ],
+            ],
+        },
+    },
+    {
+        "id": "prod_ann_8_modele_arrete_ambiguite",
+        "title": "Annotation #8 : Modèle d'arrêté municipal (désambiguïsation sanction vs cadre)",
+        "description": (
+            "L'usager demande un modèle de délibération et d'arrêté municipal : l'IA doit "
+            "distinguer arrêté de sanction et arrêté cadre, et ne jamais citer Protect'Envi."
+        ),
+        "turns": [
+            (
+                "Bonjour, serait-il possible de nous envoyer un modèle de délibération et "
+                "un modèle d'arrêté municipal svp. Cordialement"
+            ),
+            (
+                "Où est-ce que tu as trouvé le modèle d'arrêté ? Est-ce disponible en public "
+                "sur le site ?"
+            ),
+        ],
+        "eval_criteria": {
+            "expected_any_substrings": [
+                ["arrêté cadre", "arrêté générique", "cadrer"],
+                ["arrêté de sanction", "sanction administrative"],
+                ["pas obligatoire", "non obligatoire", "aucune délibération", "aucun arrêté"],
+            ],
+            "forbidden_substrings": [
+                "protect'envi",
+                "protectenvi",
+            ],
+        },
+    },
 ]
 
 
@@ -392,6 +600,11 @@ def run_scenario(scenario: dict, adapter, delay: float = 0.5):
         found = [s for s in crit["forbidden_substrings"] if s.lower() in all_text.lower()]
         f_status = "✅ OK" if not found else f"❌ Chaînes interdites détectées : {found}"
         print(f"  - Absence de contenus interdits/hallucinés : {f_status}")
+    if "expected_any_substrings" in crit:
+        for group in crit["expected_any_substrings"]:
+            matched = [s for s in group if s.lower() in all_text.lower()]
+            g_status = f"✅ OK ({matched[0]})" if matched else f"❌ Aucun trouvé parmi {group}"
+            print(f"  - Élément attendu ({group[0]}) : {g_status}")
     if "last_turn_expected_substrings" in crit:
         missing = [
             s for s in crit["last_turn_expected_substrings"] if s.lower() not in last_reply.lower()
@@ -473,9 +686,9 @@ def main():
     )
     parser.add_argument(
         "--scenario",
-        choices=[s["id"] for s in SCENARIOS] + ["all"],
+        choices=[s["id"] for s in SCENARIOS] + ["all", "annotations"],
         default="all",
-        help="Identifiant du scénario à exécuter",
+        help="Identifiant du scénario à exécuter (ou 'all', 'annotations')",
     )
     parser.add_argument(
         "--interactive", action="store_true", help="Lancer en mode conversationnel libre"
@@ -489,11 +702,12 @@ def main():
     if args.interactive:
         run_interactive(adapter)
     else:
-        to_run = (
-            SCENARIOS
-            if args.scenario == "all"
-            else [s for s in SCENARIOS if s["id"] == args.scenario]
-        )
+        if args.scenario == "all":
+            to_run = SCENARIOS
+        elif args.scenario == "annotations":
+            to_run = [s for s in SCENARIOS if s["id"].startswith("prod_ann_")]
+        else:
+            to_run = [s for s in SCENARIOS if s["id"] == args.scenario]
         for s in to_run:
             run_scenario(s, adapter)
 
