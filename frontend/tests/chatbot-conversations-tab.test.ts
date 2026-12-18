@@ -301,7 +301,49 @@ describe('ChatbotConversationsTab.vue', () => {
       })
       expect(wrapper.find('.dsfr-modal-stub').exists()).toBe(false)
       expect(wrapper.text()).toContain('Traitée')
+      expect(wrapper.text()).toContain('Annotée')
     })
+  })
+
+  it('distingue indépendamment le statut de traitement et la présence d’une annotation', async () => {
+    vi.mocked(api.getChatbotConversations).mockResolvedValue({
+      count: 4,
+      page: 1,
+      page_size: 20,
+      stats: {
+        total_conversations: 4,
+        drafts_count: 0,
+        positive_count: 0,
+        negative_count: 0,
+      },
+      results: [
+        { ...baseSummary, id: 'conv-1', has_annotation: false, annotation_reviewed: false },
+        { ...baseSummary, id: 'conv-2', has_annotation: true, annotation_reviewed: false },
+        { ...baseSummary, id: 'conv-3', has_annotation: false, annotation_reviewed: true },
+        { ...baseSummary, id: 'conv-4', has_annotation: true, annotation_reviewed: true },
+      ],
+    })
+
+    const wrapper = mount(ChatbotConversationsTab, {
+      global: { stubs: globalStubs },
+    })
+
+    await vi.waitFor(() => {
+      expect(wrapper.findAll('.conv-card')).toHaveLength(4)
+    })
+
+    const cards = wrapper.findAll('.conv-card')
+    expect(cards[0].text()).toContain('À traiter')
+    expect(cards[0].text()).not.toContain('Annotée')
+
+    expect(cards[1].text()).toContain('À traiter')
+    expect(cards[1].text()).toContain('Annotée')
+
+    expect(cards[2].text()).toContain('Traitée')
+    expect(cards[2].text()).not.toContain('Annotée')
+
+    expect(cards[3].text()).toContain('Traitée')
+    expect(cards[3].text()).toContain('Annotée')
   })
 
   it('synchronise l’URL avec l’ID de conversation et affiche l’ID dans la modale', async () => {

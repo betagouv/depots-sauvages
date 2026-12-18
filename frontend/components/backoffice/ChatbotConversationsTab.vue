@@ -153,105 +153,109 @@
       />
     </div>
 
-    <!-- Conversations table -->
-    <div class="bo-table-container">
-      <table class="bo-table">
-        <thead>
-          <tr>
-            <th scope="col">Date</th>
-            <th scope="col">Utilisateur</th>
-            <th scope="col">Page d'origine</th>
-            <th scope="col">Premier message (question usager)</th>
-            <th scope="col" class="conv-cell-center">Nb échanges</th>
-            <th scope="col" class="conv-cell-center">Brouillon</th>
-            <th scope="col" class="conv-cell-center">Avis</th>
-            <th scope="col" class="conv-cell-center">Annotation</th>
-            <th scope="col" class="conv-cell-right">Action</th>
-          </tr>
-        </thead>
-        <tbody :class="{ 'table-body--loading': isLoading && conversations.length > 0 }">
-          <tr v-if="isLoading && conversations.length === 0">
-            <td colspan="9" class="conv-cell-center fr-py-3w" role="status" aria-live="polite">
-              Chargement des conversations...
-            </td>
-          </tr>
-          <tr v-else-if="!isLoading && conversations.length === 0">
-            <td colspan="9" class="conv-cell-center fr-py-3w fr-text-mention--grey">
-              Aucune conversation trouvée pour ces critères.
-            </td>
-          </tr>
-          <tr
-            v-for="conv in conversations"
-            :key="conv.id"
-            class="cursor-pointer hover-row"
-            @click="openDetail(conv.id)"
+    <!-- Conversations list -->
+    <div
+      class="conv-list"
+      :class="{ 'table-body--loading': isLoading && conversations.length > 0 }"
+    >
+      <div
+        v-if="isLoading && conversations.length === 0"
+        class="fr-callout fr-py-3w conv-cell-center"
+        role="status"
+        aria-live="polite"
+      >
+        Chargement des conversations...
+      </div>
+      <div
+        v-else-if="!isLoading && conversations.length === 0"
+        class="fr-callout fr-py-3w conv-cell-center fr-text-mention--grey"
+      >
+        Aucune conversation trouvée pour ces critères.
+      </div>
+      <article
+        v-for="conv in conversations"
+        :key="conv.id"
+        class="conv-card fr-p-2w cursor-pointer hover-row"
+        @click="openDetail(conv.id)"
+      >
+        <div class="conv-card__header fr-mb-1w">
+          <div class="conv-card__meta fr-text--xs">
+            <strong>{{ formatDate(conv.created) }}</strong>
+            <span class="fr-text-mention--grey" aria-hidden="true">·</span>
+            <span class="fr-text--bold">{{ conv.user_name || 'Agent' }}</span>
+            <span v-if="conv.user_email" class="fr-text-mention--grey">
+              ({{ conv.user_email }})
+            </span>
+            <span class="fr-text-mention--grey" aria-hidden="true">·</span>
+            <code class="conv-card__path">{{ conv.current_path || '/' }}</code>
+          </div>
+          <div class="conv-card__actions whitespace-nowrap" @click.stop>
+            <button
+              type="button"
+              class="fr-btn fr-btn--tertiary-no-outline fr-btn--sm fr-icon-eye-line"
+              title="Consulter le fil complet"
+              aria-label="Consulter le fil complet"
+              @click="openDetail(conv.id)"
+            ></button>
+            <button
+              type="button"
+              class="fr-btn fr-btn--tertiary-no-outline fr-btn--sm fr-icon-delete-line text-danger"
+              title="Supprimer la conversation"
+              aria-label="Supprimer la conversation"
+              @click="requestDelete(conv.id)"
+            ></button>
+          </div>
+        </div>
+
+        <p class="conv-card__message fr-text--sm fr-mb-2w" :title="conv.first_user_message">
+          {{ conv.first_user_message || '—' }}
+        </p>
+
+        <div class="conv-card__footer">
+          <span
+            v-if="conv.annotation_reviewed"
+            class="fr-badge fr-badge--sm fr-badge--success fr-badge--no-icon"
           >
-            <td class="fr-text--xs whitespace-nowrap">
-              <strong>{{ formatDate(conv.created) }}</strong>
-            </td>
-            <td>
-              <div class="fr-text--xs fr-text--bold">{{ conv.user_name || 'Agent' }}</div>
-              <div class="fr-text--xs fr-text-mention--grey">{{ conv.user_email }}</div>
-            </td>
-            <td class="fr-text--xs">
-              <code>{{ conv.current_path || '/' }}</code>
-            </td>
-            <td class="fr-text--xs message-preview-cell" :title="conv.first_user_message">
-              {{ conv.first_user_message || '—' }}
-            </td>
-            <td class="fr-text--xs conv-cell-center">
-              <span class="fr-badge fr-badge--sm fr-badge--no-icon">{{ conv.messages_count }}</span>
-            </td>
-            <td class="fr-text--xs conv-cell-center">
-              <span
-                v-if="conv.has_draft_proposed"
-                class="fr-badge fr-badge--sm fr-badge--success fr-badge--no-icon"
-              >
-                Oui
-              </span>
-              <span v-else class="fr-text-mention--grey">—</span>
-            </td>
-            <td class="fr-text--xs conv-cell-center">
-              <span v-if="conv.feedback === 'up'" title="Utile" aria-label="Utile">👍</span>
-              <span v-else-if="conv.feedback === 'down'" title="À améliorer" aria-label="À améliorer">
-                👎
-              </span>
-              <span v-else class="fr-text-mention--grey">—</span>
-            </td>
-            <td class="fr-text--xs conv-cell-center whitespace-nowrap">
-              <span
-                v-if="conv.annotation_reviewed"
-                class="fr-badge fr-badge--sm fr-badge--success fr-badge--no-icon"
-              >
-                Traitée
-              </span>
-              <span
-                v-else-if="conv.has_annotation"
-                class="fr-badge fr-badge--sm fr-badge--info fr-badge--no-icon"
-              >
-                Annotée
-              </span>
-              <span v-else class="fr-text-mention--grey">—</span>
-            </td>
-            <td class="conv-cell-right whitespace-nowrap" @click.stop>
-              <button
-                type="button"
-                class="fr-btn fr-btn--tertiary-no-outline fr-btn--sm fr-icon-eye-line"
-                title="Consulter le fil complet"
-                aria-label="Consulter le fil complet"
-                @click="openDetail(conv.id)"
-              ></button>
-              <button
-                type="button"
-                class="fr-btn fr-btn--tertiary-no-outline fr-btn--sm fr-icon-delete-line text-danger"
-                title="Supprimer la conversation"
-                aria-label="Supprimer la conversation"
-                @click="requestDelete(conv.id)"
-              ></button>
-            </td>
-          </tr>
-        </tbody>
-      </table>
+            Traitée
+          </span>
+          <span v-else class="fr-badge fr-badge--sm fr-badge--no-icon"> À traiter </span>
+
+          <span
+            v-if="conv.has_annotation"
+            class="fr-badge fr-badge--sm fr-badge--info fr-badge--no-icon"
+          >
+            Annotée
+          </span>
+
+          <span class="fr-badge fr-badge--sm fr-badge--no-icon">
+            {{ conv.messages_count }} {{ conv.messages_count > 1 ? 'échanges' : 'échange' }}
+          </span>
+
+          <span
+            v-if="conv.has_draft_proposed"
+            class="fr-badge fr-badge--sm fr-badge--purple-glycine fr-badge--no-icon"
+          >
+            Brouillon proposé
+          </span>
+
+          <span
+            v-if="conv.feedback === 'up'"
+            class="fr-badge fr-badge--sm fr-badge--success fr-badge--no-icon"
+            title="Utile"
+            aria-label="Utile"
+          >
+            👍 Utile
+          </span>
+          <span
+            v-else-if="conv.feedback === 'down'"
+            class="fr-badge fr-badge--sm fr-badge--error fr-badge--no-icon"
+            title="À améliorer"
+            aria-label="À améliorer"
+          >
+            👎 À améliorer
+          </span>
+        </div>
+      </article>
     </div>
 
     <!-- DSFR detail modal / Conversation thread viewer -->
@@ -731,11 +735,61 @@ onMounted(() => {
   white-space: nowrap;
 }
 
-.message-preview-cell {
-  max-width: 320px;
+.conv-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.conv-card {
+  background-color: var(--background-default-grey);
+  border: 1px solid var(--border-default-grey);
+  border-radius: 8px;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.conv-card:hover {
+  border-color: var(--border-active-blue-france, #000091);
+}
+
+.conv-card__header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+
+.conv-card__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.35rem 0.5rem;
+  min-width: 0;
+}
+
+.conv-card__path {
+  word-break: break-all;
+}
+
+.conv-card__actions {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.conv-card__message {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  word-break: break-word;
+}
+
+.conv-card__footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
 }
 
 .conv-modal-meta {

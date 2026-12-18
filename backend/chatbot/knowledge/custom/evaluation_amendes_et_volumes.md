@@ -1,6 +1,6 @@
 # Guide de référence : Évaluation des Amendes Administratives et Volumétrie des Déchets
 
-Ce guide officiel synthétise les règles juridiques et barèmes d'estimation utilisés sur Stop Dépôt Sauvage (Protect'Envi) pour accompagner les maires et agents assermentés.
+Ce guide officiel synthétise les règles juridiques et barèmes d'estimation utilisés sur Stop Dépôt Sauvage pour accompagner les maires et agents habilités.
 
 ---
 
@@ -10,6 +10,9 @@ Ce guide officiel synthétise les règles juridiques et barèmes d'estimation ut
 - L'[article L. 541-3 du Code de l'environnement](https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000048247402) impose que le montant de l'amende soit **individualisé et strictement proportionné** à la gravité des faits.
 - **Attention juridique majeure** : Il n'existe pas de grille nationale obligatoire, et **l'adoption d'un barème ou tarif municipal à montants fixes est illégale** (risque élevé d'annulation devant le Tribunal Administratif en cas de recours pour défaut de proportionnalité).
 - Si une commune ou un conseil municipal délibère, la délibération ne doit prévoir que des **fourchettes indicatives** ou des critères d'appréciation pour préserver le pouvoir d'individualisation du maire.
+- **Délibération ou arrêté cadre non obligatoire** : en théorie, un arrêté ou une délibération « cadre » n'est **pas nécessaire** pour initier une procédure administrative, car celle-ci relève déjà du pouvoir de police administrative du maire (art. L. 541-3 CE). Cependant, en pratique, beaucoup de collectivités adoptent une délibération cadre indicative pour **communiquer et faire de la pédagogie** auprès des administrés.
+- **Distinction amende administrative vs frais/forfaits d'enlèvement** : l'amende administrative est une **sanction** ; elle est **distincte** de la prise en charge ou refacturation des **frais d'enlèvement**. Les « forfaits d'enlèvement » ne sont pas prévus par la procédure administrative (non cadrés juridiquement). L'**exécution d'office** aux frais de l'auteur n'intervient qu'après non-respect d'une **mise en demeure**.
+- **Si l'auteur a enlevé les déchets volontairement** : il reste légalement possible de prononcer l'amende (l'infraction initiale a bien eu lieu), mais le maire est seul juge. La procédure a aussi une vocation **dissuasive et pédagogique** : le maire peut **faire preuve d'indulgence** (sauf récidive, gravité ou attitude du contrevenant) ou modérer le montant par **proportionnalité** au vu du comportement coopératif.
 
 ### B. Critères légaux d'appréciation par le Maire
 Pour fixer le montant, le maire prend obligatoirement en compte :

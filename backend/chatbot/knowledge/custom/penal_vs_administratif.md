@@ -7,7 +7,8 @@ Pour un dépôt sauvage de déchets, deux régimes juridiques distincts existent
 1. **La procédure administrative (Code de l'environnement — art. L. 541-3)** :
    - Relevée par le maire (pouvoir de police spéciale des déchets), ses adjoints, les policiers municipaux, les gardes champêtres ou les agents communaux commissionnés.
    - Permet d'infliger une **amende administrative individualisée** pouvant aller jusqu'à **15 000 €**, dont le produit revient au **budget de la commune**.
-   - C'est la procédure accompagnée par la plateforme Stop Dépôt Sauvage.
+   - **Preuve et contradictoire** : contrairement à la procédure pénale (qui exige souvent un flagrant délit ou une enquête OPJ), la procédure administrative peut être engagée dès qu'un auteur présumé est identifié par des indices matériels (courrier, facture), un témoignage écrit ou des images licites, suivis d'une **lettre d'information contradictoire (10 jours minimum)**. Si une décision de sanction est prononcée, la personne pourra toujours la **contester devant le tribunal administratif** ; ce sera alors à elle d'apporter les éléments en sa faveur.
+   - C'est la procédure accompagnée pas à pas par la plateforme Stop Dépôt Sauvage.
 
 2. **La procédure pénale (Code pénal et Code de l'environnement)** :
    - **Contraventions (Code pénal)** :
